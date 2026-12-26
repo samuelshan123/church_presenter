@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
@@ -29,6 +30,14 @@ class ImageCompressionService {
   /// Formats the compressor can actually decode. GIF is excluded deliberately:
   /// re-encoding would flatten animation to a single frame.
   static const Set<String> _compressible = {'.jpg', '.jpeg', '.png', '.webp'};
+
+  /// Lets the user pick a gallery image and returns it downscaled, ready to
+  /// store or serve. Returns null if they cancel.
+  Future<File?> pickFromGallery({String subdirectory = 'compressed'}) async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (picked == null) return null;
+    return compress(File(picked.path), subdirectory: subdirectory);
+  }
 
   /// Compresses [source] into the app's documents directory and returns the new
   /// file. Returns [source] unchanged when compression is skipped or fails, so

@@ -580,24 +580,16 @@ class DatabaseHelper {
   Future<List<({String remoteId, String title})>>
   getSyncedSongTitlesByFirstLetter(String letter, {String? search}) async {
     final db = await database;
-    late final List<Map<String, dynamic>> rows;
-    if (search != null && search.isNotEmpty) {
-      rows = await db.query(
-        'sync_song_detail',
-        columns: ['remote_id', 'title'],
-        where: 'title LIKE ? AND LOWER(title) LIKE ?',
-        whereArgs: ['$letter%', '%${search.toLowerCase()}%'],
-        orderBy: 'title ASC',
-      );
-    } else {
-      rows = await db.query(
-        'sync_song_detail',
-        columns: ['remote_id', 'title'],
-        where: 'title LIKE ?',
-        whereArgs: ['$letter%'],
-        orderBy: 'title ASC',
-      );
-    }
+    final hasSearch = search != null && search.isNotEmpty;
+    final rows = await db.query(
+      'sync_song_detail',
+      columns: ['remote_id', 'title'],
+      where: hasSearch
+          ? 'title LIKE ? AND LOWER(title) LIKE ?'
+          : 'title LIKE ?',
+      whereArgs: ['$letter%', if (hasSearch) '%${search.toLowerCase()}%'],
+      orderBy: 'title ASC',
+    );
     return rows
         .map(
           (r) =>
@@ -617,21 +609,6 @@ class DatabaseHelper {
     );
     if (rows.isEmpty) return null;
     return SyncSongDetail.fromMap(rows.first);
-  }
-
-  /// Returns detail records whose title starts with [letter].
-  Future<List<SyncSongDetail>> getSyncedSongsByFirstLetter(
-    String letter,
-  ) async {
-    final db = await database;
-    // Use glob-style pattern; works for Unicode in SQLite.
-    final result = await db.query(
-      'sync_song_detail',
-      where: 'title LIKE ?',
-      whereArgs: ['$letter%'],
-      orderBy: 'title ASC',
-    );
-    return result.map(SyncSongDetail.fromMap).toList();
   }
 
   /// Full-text search across title and lyrics in synced songs.

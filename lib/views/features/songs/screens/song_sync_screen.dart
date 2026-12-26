@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../controllers/song_sync_controller.dart';
+import '../../../../utils/time_format.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
 
@@ -311,7 +312,7 @@ class _StatsGrid extends StatelessWidget {
         final ratio = w < 340 ? 1.5 : (w > 600 ? 1.0 : 1.15);
         final double iconSz = w < 360 ? 16 : (w > 600 ? 26 : 20);
         final double valSz = w < 360 ? 13 : (w > 600 ? 19 : 15);
-        final double lblSz = w < 360 ? 9 : (w > 600 ? 13 : 11);
+        final double lblSz = w < 360 ? 11 : (w > 600 ? 13 : 11);
         final double vPad = w < 360 ? 8 : 12;
         final double hPad = w < 360 ? 4 : 8;
         return GridView.count(
@@ -392,7 +393,7 @@ class _BucketProgressBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final double lblSz = w < 360 ? 10 : (w > 600 ? 14 : 12);
+        final double lblSz = w < 360 ? 11 : (w > 600 ? 14 : 12);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -540,29 +541,6 @@ class _LastSyncedRowState extends State<_LastSyncedRow> {
 
   DateTime? get lastSyncedAt => widget.lastSyncedAt;
 
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  /// 12-hour clock time, e.g. `3:47 PM`.
-  String _time(DateTime local) {
-    final min = local.minute.toString().padLeft(2, '0');
-    final period = local.hour >= 12 ? 'PM' : 'AM';
-    final h = local.hour % 12 == 0 ? 12 : local.hour % 12;
-    return '$h:$min $period';
-  }
-
   String _format(DateTime dt) {
     final now = DateTime.now();
     final local = dt.toLocal();
@@ -581,14 +559,14 @@ class _LastSyncedRowState extends State<_LastSyncedRow> {
     final date = DateTime(local.year, local.month, local.day);
     final days = today.difference(date).inDays;
 
-    if (days == 0) return 'Today at ${_time(local)}';
-    if (days == 1) return 'Yesterday at ${_time(local)}';
-    if (days < 7) return '$days days ago at ${_time(local)}';
+    if (days == 0) return 'Today at ${formatClockTime(local)}';
+    if (days == 1) return 'Yesterday at ${formatClockTime(local)}';
+    if (days < 7) return '$days days ago at ${formatClockTime(local)}';
 
-    final month = _months[local.month - 1];
+    final month = monthAbbreviations[local.month - 1];
     // Drop the year for dates inside the current year — it's just noise.
     final year = local.year == now.year ? '' : ' ${local.year}';
-    return '${local.day} $month$year at ${_time(local)}';
+    return '${local.day} $month$year at ${formatClockTime(local)}';
   }
 
   @override
@@ -598,7 +576,7 @@ class _LastSyncedRowState extends State<_LastSyncedRow> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final double sz = w < 360 ? 10 : (w > 600 ? 14 : 12);
+        final double sz = w < 360 ? 11 : (w > 600 ? 14 : 12);
         final double iconSz = w < 360 ? 15 : 18;
         return Row(
           children: [

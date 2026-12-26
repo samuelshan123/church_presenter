@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../models/canvas_models.dart';
@@ -269,16 +268,12 @@ class _CanvasScreenState extends State<CanvasScreen> {
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-
-    // Downscale before use: every connected display fetches this file over the
-    // LAN, so a full-resolution phone photo would be re-sent to each of them.
-    final file = await _compressor.compress(
-      File(picked.path),
+    // Downscaled before use: every connected display fetches this file over
+    // the LAN, so a full-resolution phone photo would be re-sent to each.
+    final file = await _compressor.pickFromGallery(
       subdirectory: 'canvas_images',
     );
+    if (file == null) return;
 
     // Resolve the source aspect ratio before placing, so the image arrives
     // correctly proportioned instead of being squashed into a default box.
@@ -306,6 +301,10 @@ class _CanvasScreenState extends State<CanvasScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    // A phone in landscape has no height to spare: the tools go beside the
+    // canvas, where a 16:9 drawing area leaves room anyway.
+    final screen = MediaQuery.sizeOf(context);
+    final toolsBeside = screen.width > screen.height && screen.height < 500;
 
     return ChangeNotifierProvider.value(
       value: _canvas,
@@ -332,7 +331,9 @@ class _CanvasScreenState extends State<CanvasScreen> {
             ),
           ],
         ),
-        body: Column(
+        body: Flex(
+          direction: toolsBeside ? Axis.horizontal : Axis.vertical,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: Container(
@@ -355,6 +356,7 @@ class _CanvasScreenState extends State<CanvasScreen> {
             ),
             CanvasToolbar(
               canvas: _canvas,
+              vertical: toolsBeside,
               selecting: _selecting,
               onSelectingChanged: _setSelecting,
               onAddImage: _pickImage,

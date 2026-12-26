@@ -1,16 +1,16 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../services/image_compression_service.dart';
 import '../utils/selection_decoration.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/color_picker_sheet.dart';
 
 class BibleVerseImageEditorScreen extends StatefulWidget {
   final String bookName;
@@ -33,10 +33,34 @@ class BibleVerseImageEditorScreen extends StatefulWidget {
 
 enum _EditableLayer { verse, reference }
 
+/// Text styling of one layer of the image (the verse or its reference).
+class _LayerStyle {
+  _LayerStyle({
+    required this.color,
+    required this.fontSize,
+    required this.wordSpacing,
+  });
+
+  Color color;
+  double fontSize;
+  double wordSpacing;
+  TextAlign align = TextAlign.center;
+  bool bold = true;
+  bool italic = false;
+
+  TextStyle toTextStyle({double? height}) => TextStyle(
+    color: color,
+    fontSize: fontSize,
+    height: height,
+    fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+    wordSpacing: wordSpacing,
+  );
+}
+
 class _BibleVerseImageEditorScreenState
     extends State<BibleVerseImageEditorScreen> {
   final GlobalKey _canvasKey = GlobalKey();
-  final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _verseController = TextEditingController();
 
   late String _editedVerseText;
@@ -46,23 +70,24 @@ class _BibleVerseImageEditorScreenState
   Color _customBackgroundColor = const Color(0xFF0F172A);
   File? _backgroundImageFile;
 
-  Color _verseTextColor = Colors.white;
-  double _verseFontSize = 14;
+  /// The image is laid out at this fixed size and scaled to fit the screen,
+  /// so text wraps — and the shared image looks — the same on every device.
+  static const Size _canvasSize = Size(300, 400);
+
+  final _LayerStyle _verseStyle = _LayerStyle(
+    color: Colors.white,
+    fontSize: 14,
+    wordSpacing: 1.2,
+  );
+  final _LayerStyle _referenceStyle = _LayerStyle(
+    color: const Color(0xFFF8FAFC),
+    fontSize: 12,
+    wordSpacing: 1.0,
+  );
   double _verseLineHeight = 1.35;
-  double _verseWordSpacing = 1.2;
-  TextAlign _verseTextAlign = TextAlign.center;
   Alignment _verseAlignment = const Alignment(0, 0.12);
 
-  Color _referenceTextColor = const Color(0xFFF8FAFC);
-  double _referenceFontSize = 12;
-  double _referenceWordSpacing = 1.0;
-  TextAlign _referenceTextAlign = TextAlign.center;
-
   bool _isSharing = false;
-  bool _verseBold = true;
-  bool _verseItalic = false;
-  bool _referenceBold = true;
-  bool _referenceItalic = false;
 
   static const List<_BackgroundTemplate> _templates = [
     _BackgroundTemplate(colors: [Color(0xFFFFC857), Color(0xFFE9724C)]),
@@ -102,34 +127,21 @@ class _BibleVerseImageEditorScreenState
 
   bool get _isEditingVerse => _selectedLayer == _EditableLayer.verse;
 
-  Color get _activeTextColor =>
-      _isEditingVerse ? _verseTextColor : _referenceTextColor;
+  /// Style of the layer the controls are currently editing.
+  _LayerStyle get _activeStyle =>
+      _isEditingVerse ? _verseStyle : _referenceStyle;
 
-  double get _activeFontSize =>
-      _isEditingVerse ? _verseFontSize : _referenceFontSize;
-
-  double get _activeWordSpacing =>
-      _isEditingVerse ? _verseWordSpacing : _referenceWordSpacing;
-
-  TextAlign get _activeTextAlign =>
-      _isEditingVerse ? _verseTextAlign : _referenceTextAlign;
-
-  bool get _activeBold => _isEditingVerse ? _verseBold : _referenceBold;
-  bool get _activeItalic => _isEditingVerse ? _verseItalic : _referenceItalic;
+  void _updateActiveStyle(void Function(_LayerStyle style) change) =>
+      setState(() => change(_activeStyle));
 
   Future<void> _pickBackgroundImage() async {
-    final image = await _imagePicker.pickImage(source: ImageSource.gallery);
+    // Downscaled before compositing — the editor renders this to an exported
+    // image, so a full-resolution source only costs memory and time.
+    final image = await ImageCompressionService().pickFromGallery();
     if (image == null || !mounted) return;
 
-    // Downscale before compositing — the editor renders this to an exported
-    // image, so a full-resolution source only costs memory and time.
-    final compressed = await ImageCompressionService().compress(
-      File(image.path),
-    );
-    if (!mounted) return;
-
     setState(() {
-      _backgroundImageFile = compressed;
+      _backgroundImageFile = image;
     });
   }
 
@@ -138,36 +150,12 @@ class _BibleVerseImageEditorScreenState
     required String title,
     required ValueChanged<Color> onSelected,
   }) async {
-    Color currentColor = initialColor;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(title),
-          content: SingleChildScrollView(
-            child: ColorPicker(
-              pickerColor: currentColor,
-              onColorChanged: (color) => currentColor = color,
-              pickerAreaHeightPercent: 0.8,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                onSelected(currentColor);
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Select'),
-            ),
-          ],
-        );
-      },
+    final color = await showColorPickerSheet(
+      context,
+      title: title,
+      initialColor: initialColor,
     );
+    if (color != null && mounted) onSelected(color);
   }
 
   Future<void> _shareCanvasAsImage() async {
@@ -217,66 +205,6 @@ class _BibleVerseImageEditorScreenState
     }
   }
 
-  void _updateActiveTextColor(Color color) {
-    setState(() {
-      if (_isEditingVerse) {
-        _verseTextColor = color;
-      } else {
-        _referenceTextColor = color;
-      }
-    });
-  }
-
-  void _updateActiveFontSize(double value) {
-    setState(() {
-      if (_isEditingVerse) {
-        _verseFontSize = value;
-      } else {
-        _referenceFontSize = value;
-      }
-    });
-  }
-
-  void _updateActiveWordSpacing(double value) {
-    setState(() {
-      if (_isEditingVerse) {
-        _verseWordSpacing = value;
-      } else {
-        _referenceWordSpacing = value;
-      }
-    });
-  }
-
-  void _updateActiveTextAlign(TextAlign value) {
-    setState(() {
-      if (_isEditingVerse) {
-        _verseTextAlign = value;
-      } else {
-        _referenceTextAlign = value;
-      }
-    });
-  }
-
-  void _updateActiveBold(bool value) {
-    setState(() {
-      if (_isEditingVerse) {
-        _verseBold = value;
-      } else {
-        _referenceBold = value;
-      }
-    });
-  }
-
-  void _updateActiveItalic(bool value) {
-    setState(() {
-      if (_isEditingVerse) {
-        _verseItalic = value;
-      } else {
-        _referenceItalic = value;
-      }
-    });
-  }
-
   void _resetVersePosition() {
     setState(() {
       _verseAlignment = const Alignment(0, 0.12);
@@ -310,93 +238,85 @@ class _BibleVerseImageEditorScreenState
   Widget _buildCanvasPreview() {
     return RepaintBoundary(
       key: _canvasKey,
-      child: AspectRatio(
-        aspectRatio: 3 / 4,
-        child: Container(
-          decoration: _buildCanvasDecoration(),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (_backgroundImageFile != null)
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.16),
-                        Colors.black.withValues(alpha: 0.36),
-                      ],
+      child: SizedBox.fromSize(
+        size: _canvasSize,
+        child: MediaQuery.withNoTextScaling(
+          child: Container(
+            decoration: _buildCanvasDecoration(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_backgroundImageFile != null)
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.16),
+                          Colors.black.withValues(alpha: 0.36),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final verseWidth = constraints.maxWidth;
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final verseWidth = constraints.maxWidth;
 
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Align(
-                          alignment: Alignment.topCenter,
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _selectedLayer = _EditableLayer.reference;
-                              });
-                            },
-                            child: _SelectionFrame(
-                              child: Text(
-                                _referenceText,
-                                textAlign: _referenceTextAlign,
-                                style: TextStyle(
-                                  color: _referenceTextColor,
-                                  fontSize: _referenceFontSize,
-                                  fontWeight: _referenceBold
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                  fontStyle: _referenceItalic
-                                      ? FontStyle.italic
-                                      : FontStyle.normal,
-                                  wordSpacing: _referenceWordSpacing,
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _selectedLayer = _EditableLayer.reference;
+                                });
+                              },
+                              child: _SelectionFrame(
+                                child: Text(
+                                  _referenceText,
+                                  textAlign: _referenceStyle.align,
+                                  style: _referenceStyle.toTextStyle(),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        Align(
-                          alignment: _verseAlignment,
-                          child: GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _selectedLayer = _EditableLayer.verse;
-                              });
-                            },
-                            onPanUpdate: (details) {
-                              setState(() {
-                                _selectedLayer = _EditableLayer.verse;
-                                _verseAlignment = Alignment(
-                                  (_verseAlignment.x + details.delta.dx / 140)
-                                      .clamp(-0.92, 0.92),
-                                  (_verseAlignment.y + details.delta.dy / 180)
-                                      .clamp(-0.9, 0.9),
-                                );
-                              });
-                            },
-                            child: SizedBox(
-                              width: verseWidth,
-                              child: _buildVerseLayer(),
+                          Align(
+                            alignment: _verseAlignment,
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _selectedLayer = _EditableLayer.verse;
+                                });
+                              },
+                              onPanUpdate: (details) {
+                                setState(() {
+                                  _selectedLayer = _EditableLayer.verse;
+                                  _verseAlignment = Alignment(
+                                    (_verseAlignment.x + details.delta.dx / 140)
+                                        .clamp(-0.92, 0.92),
+                                    (_verseAlignment.y + details.delta.dy / 180)
+                                        .clamp(-0.9, 0.9),
+                                  );
+                                });
+                              },
+                              child: SizedBox(
+                                width: verseWidth,
+                                child: _buildVerseLayer(),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -408,15 +328,8 @@ class _BibleVerseImageEditorScreenState
       expandToMaxWidth: true,
       child: Text(
         _editedVerseText,
-        textAlign: _verseTextAlign,
-        style: TextStyle(
-          color: _verseTextColor,
-          fontSize: _verseFontSize,
-          height: _verseLineHeight,
-          fontWeight: _verseBold ? FontWeight.w700 : FontWeight.w400,
-          fontStyle: _verseItalic ? FontStyle.italic : FontStyle.normal,
-          wordSpacing: _verseWordSpacing,
-        ),
+        textAlign: _verseStyle.align,
+        style: _verseStyle.toTextStyle(height: _verseLineHeight),
       ),
     );
   }
@@ -471,9 +384,9 @@ class _BibleVerseImageEditorScreenState
   Widget _buildTextColorOptions() {
     return _buildHorizontalOptions([
       ..._textColorPresets.map((color) {
-        final isSelected = _activeTextColor.toARGB32() == color.toARGB32();
+        final isSelected = _activeStyle.color.toARGB32() == color.toARGB32();
         return GestureDetector(
-          onTap: () => _updateActiveTextColor(color),
+          onTap: () => _updateActiveStyle((s) => s.color = color),
           child: Container(
             width: 34,
             height: 34,
@@ -498,9 +411,9 @@ class _BibleVerseImageEditorScreenState
       }),
       FilledButton.tonalIcon(
         onPressed: () => _pickColor(
-          initialColor: _activeTextColor,
+          initialColor: _activeStyle.color,
           title: _isEditingVerse ? 'Pick Verse Color' : 'Pick Reference Color',
-          onSelected: _updateActiveTextColor,
+          onSelected: (color) => _updateActiveStyle((s) => s.color = color),
         ),
         icon: AppIcon(HugeIcons.strokeRoundedColors),
         label: const Text('Custom'),
@@ -553,8 +466,8 @@ class _BibleVerseImageEditorScreenState
         // The avatar already identifies the option; a checkmark would be
         // drawn on top of it.
         showCheckmark: false,
-        selected: _activeTextAlign == value,
-        onSelected: (_) => _updateActiveTextAlign(value),
+        selected: _activeStyle.align == value,
+        onSelected: (_) => _updateActiveStyle((s) => s.align = value),
       );
     }
 
@@ -582,8 +495,13 @@ class _BibleVerseImageEditorScreenState
     ]);
   }
 
-  Widget _buildControls() {
+  /// [compact] drops the tab icons to leave more height for the controls.
+  Widget _buildControls({required bool compact}) {
     final colorScheme = Theme.of(context).colorScheme;
+    Tab tab(String label, HugeIconData icon) => Tab(
+      icon: compact ? null : AppIcon(icon),
+      child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+    );
 
     return DefaultTabController(
       length: 3,
@@ -594,20 +512,12 @@ class _BibleVerseImageEditorScreenState
           children: [
             Material(
               color: colorScheme.surfaceContainerHighest,
-              child: const TabBar(
+              child: TabBar(
+                labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                 tabs: [
-                  Tab(
-                    text: 'Background',
-                    icon: AppIcon(HugeIcons.strokeRoundedImage02),
-                  ),
-                  Tab(
-                    text: 'Text',
-                    icon: AppIcon(HugeIcons.strokeRoundedTextFont),
-                  ),
-                  Tab(
-                    text: 'Content',
-                    icon: AppIcon(HugeIcons.strokeRoundedNote02),
-                  ),
+                  tab('Background', HugeIcons.strokeRoundedImage02),
+                  tab('Text', HugeIcons.strokeRoundedTextFont),
+                  tab('Content', HugeIcons.strokeRoundedNote02),
                 ],
               ),
             ),
@@ -690,28 +600,30 @@ class _BibleVerseImageEditorScreenState
                       _buildTextColorOptions(),
                       const SizedBox(height: 10),
                       Text(
-                        'Size: ${_activeFontSize.toStringAsFixed(0)}',
+                        'Size: ${_activeStyle.fontSize.toStringAsFixed(0)}',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Slider(
-                        value: _activeFontSize,
+                        value: _activeStyle.fontSize,
                         min: _isEditingVerse ? 6 : 4,
                         max: _isEditingVerse ? 64 : 34,
                         divisions: _isEditingVerse ? 46 : 22,
-                        label: _activeFontSize.toStringAsFixed(0),
-                        onChanged: _updateActiveFontSize,
+                        label: _activeStyle.fontSize.toStringAsFixed(0),
+                        onChanged: (v) =>
+                            _updateActiveStyle((s) => s.fontSize = v),
                       ),
                       Text(
-                        'Word Spacing: ${_activeWordSpacing.toStringAsFixed(1)}',
+                        'Word Spacing: ${_activeStyle.wordSpacing.toStringAsFixed(1)}',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                       Slider(
-                        value: _activeWordSpacing,
+                        value: _activeStyle.wordSpacing,
                         min: 0,
                         max: 8,
                         divisions: 32,
-                        label: _activeWordSpacing.toStringAsFixed(1),
-                        onChanged: _updateActiveWordSpacing,
+                        label: _activeStyle.wordSpacing.toStringAsFixed(1),
+                        onChanged: (v) =>
+                            _updateActiveStyle((s) => s.wordSpacing = v),
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -720,38 +632,23 @@ class _BibleVerseImageEditorScreenState
                       ),
                       const SizedBox(height: 8),
                       _buildHorizontalOptions([
-                        ChoiceChip(
-                          label: const Text('Normal'),
-                          selected: !_activeBold && !_activeItalic,
-                          onSelected: (_) {
-                            _updateActiveBold(false);
-                            _updateActiveItalic(false);
-                          },
-                        ),
-                        ChoiceChip(
-                          label: const Text('Bold'),
-                          selected: _activeBold && !_activeItalic,
-                          onSelected: (_) {
-                            _updateActiveBold(true);
-                            _updateActiveItalic(false);
-                          },
-                        ),
-                        ChoiceChip(
-                          label: const Text('Italic'),
-                          selected: !_activeBold && _activeItalic,
-                          onSelected: (_) {
-                            _updateActiveBold(false);
-                            _updateActiveItalic(true);
-                          },
-                        ),
-                        ChoiceChip(
-                          label: const Text('Bold Italic'),
-                          selected: _activeBold && _activeItalic,
-                          onSelected: (_) {
-                            _updateActiveBold(true);
-                            _updateActiveItalic(true);
-                          },
-                        ),
+                        for (final (label, bold, italic) in const [
+                          ('Normal', false, false),
+                          ('Bold', true, false),
+                          ('Italic', false, true),
+                          ('Bold Italic', true, true),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected:
+                                _activeStyle.bold == bold &&
+                                _activeStyle.italic == italic,
+                            onSelected: (_) => _updateActiveStyle(
+                              (s) => s
+                                ..bold = bold
+                                ..italic = italic,
+                            ),
+                          ),
                       ]),
                       if (_isEditingVerse) ...[
                         Text(
@@ -818,22 +715,47 @@ class _BibleVerseImageEditorScreenState
   }
 
   Widget _buildEditorLayout(BoxConstraints constraints) {
-    final previewHeight = constraints.maxHeight * 0.55;
+    const gap = 16.0;
+    const minControlsHeight = 170.0;
+    // From the screen, not [constraints]: those shrink when the keyboard
+    // opens, and flipping the layout mid-typing would move the text field.
+    final sideBySide =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    // With the keyboard open there may be no room for both halves. Scroll
+    // then, rather than squeezing the controls to nothing.
+    final height = math.max(constraints.maxHeight, sideBySide ? 200.0 : 360.0);
+    final previewWidth = math.min(
+      height * _canvasSize.aspectRatio,
+      constraints.maxWidth * 0.5,
+    );
+    final previewHeight = math.min(
+      height * 0.55,
+      height - gap - minControlsHeight,
+    );
 
-    return Column(
-      children: [
-        SizedBox(
-          height: previewHeight,
-          child: Center(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: _buildCanvasPreview(),
+    return SingleChildScrollView(
+      child: SizedBox(
+        height: height,
+        child: Flex(
+          direction: sideBySide ? Axis.horizontal : Axis.vertical,
+          children: [
+            SizedBox(
+              width: sideBySide ? previewWidth : null,
+              height: sideBySide ? null : previewHeight,
+              child: Center(
+                child: FittedBox(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: _buildCanvasPreview(),
+                  ),
+                ),
+              ),
             ),
-          ),
+            const SizedBox.square(dimension: gap),
+            Expanded(child: _buildControls(compact: height < 480)),
+          ],
         ),
-        const SizedBox(height: 16),
-        Expanded(child: _buildControls()),
-      ],
+      ),
     );
   }
 

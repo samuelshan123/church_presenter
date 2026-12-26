@@ -3,12 +3,13 @@ import '../../../../db/database_helper.dart';
 import '../../../../db/models/song.dart';
 import '../../../../db/models/song_list.dart';
 import '../../../../main.dart';
-import '../utils/confirm_delete_dialog.dart';
 import '../widgets/compact_action_button.dart';
 import 'add_edit_song_screen.dart';
 import 'view_song_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/message_view.dart';
 
 class ViewListSongsScreen extends StatefulWidget {
   final SongList songList;
@@ -40,7 +41,7 @@ class _ViewListSongsScreenState extends State<ViewListSongsScreen> {
   }
 
   Future<void> _deleteSong(Song song) async {
-    final confirmed = await confirmDelete(
+    final confirmed = await confirmAction(
       context,
       title: 'Delete Song',
       message: 'Permanently delete "${song.title}"?',
@@ -83,37 +84,10 @@ class _ViewListSongsScreenState extends State<ViewListSongsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _songsInList.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    HugeIcons.strokeRoundedPlayListAdd,
-                    size: 80,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.3),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No songs in this list',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap the + icon to add songs',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ],
-              ),
+          ? const MessageView(
+              icon: HugeIcons.strokeRoundedPlayListAdd,
+              title: 'No songs in this list',
+              subtitle: 'Tap the + icon to add songs',
             )
           : ListView.builder(
               padding: const EdgeInsets.all(16),

@@ -1,12 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../../services/image_compression_service.dart';
 import '../../../../services/image_service.dart';
 import '../../../../services/server_service.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/message_view.dart';
 
 class PresentImageScreen extends StatelessWidget {
   final ServerService serverService;
@@ -14,17 +15,12 @@ class PresentImageScreen extends StatelessWidget {
   const PresentImageScreen({super.key, required this.serverService});
 
   Future<void> _pickImage(BuildContext context) async {
-    final picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+    // Downscaled before it enters the gallery — displays fetch this over LAN.
+    final image = await ImageCompressionService().pickFromGallery();
 
     if (image != null && context.mounted) {
       final imageService = context.read<ImageService>();
-      // Downscale before it enters the gallery — displays fetch this over LAN.
-      final compressed = await ImageCompressionService().compress(
-        File(image.path),
-      );
-      if (!context.mounted) return;
-      final result = await imageService.addImage(compressed);
+      final result = await imageService.addImage(image);
 
       if (result != null && context.mounted) {
         ScaffoldMessenger.of(
@@ -48,6 +44,14 @@ class PresentImageScreen extends StatelessWidget {
     ).showSnackBar(const SnackBar(content: Text('Presenting image')));
   }
 
+  /// Re-sends the image being presented so displays pick up a changed display
+  /// mode or zoom.
+  void _resendCurrentImage(ImageService imageService) {
+    final imagePath = imageService.currentImagePath;
+    if (imagePath == null) return;
+    serverService.sendMessage('', 'image', {'imagePath': imagePath});
+  }
+
   void _clearPresentation(BuildContext context) {
     final imageService = context.read<ImageService>();
     imageService.clearCurrentImage();
@@ -59,25 +63,14 @@ class PresentImageScreen extends StatelessWidget {
   }
 
   Future<void> _deleteImage(BuildContext context, String imagePath) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remove Image'),
-        content: const Text('Are you sure you want to remove this image?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
+    final confirmed = await confirmAction(
+      context,
+      title: 'Remove Image',
+      message: 'Are you sure you want to remove this image?',
+      confirmLabel: 'Remove',
     );
 
-    if (confirmed == true && context.mounted) {
+    if (confirmed && context.mounted) {
       final imageService = context.read<ImageService>();
       await imageService.deleteImage(imagePath);
 
@@ -113,38 +106,14 @@ class PresentImageScreen extends StatelessWidget {
       body: Consumer<ImageService>(
         builder: (context, imageService, child) {
           if (imageService.images.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    HugeIcons.strokeRoundedAlbum02,
-                    size: 80,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withOpacity(0.3),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'No images yet',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Add images to present',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withOpacity(0.6),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: () => _pickImage(context),
-                    icon: AppIcon(HugeIcons.strokeRoundedImageAdd01),
-                    label: const Text('Add Image'),
-                  ),
-                ],
+            return MessageView(
+              icon: HugeIcons.strokeRoundedAlbum02,
+              title: 'No images yet',
+              subtitle: 'Add images to present',
+              action: FilledButton.icon(
+                onPressed: () => _pickImage(context),
+                icon: AppIcon(HugeIcons.strokeRoundedImageAdd01),
+                label: const Text('Add Image'),
               ),
             );
           }
@@ -215,25 +184,40 @@ class PresentImageScreen extends StatelessWidget {
                                       onSelected: (selected) {
                                         if (selected) {
                                           imageService.setDisplayMode(mode);
-                                          // Re-send the current image with new settings
-                                          if (imageService.currentImagePath !=
-                                              null) {
-                                            serverService
-                                                .sendMessage('', 'image', {
-                                                  'imagePath': imageService
-                                                      .currentImagePath,
-                                                });
-                                          }
+                                          _resendCurrentImage(imageService);
                                         }
                                       },
                                     );
                                   }).toList(),
                                 ),
                                 const SizedBox(height: 16),
-                                Text(
-                                  'Zoom Level: ${(imageService.zoomLevel * 100).toInt()}%',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                // Reset sits beside the label, not the slider,
+                                // which would leave the slider no room to drag
+                                // on a narrow phone.
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Zoom Level: ${(imageService.zoomLevel * 100).toInt()}%',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                      ),
+                                    ),
+                                    IconButton.outlined(
+                                      onPressed: () {
+                                        imageService.resetZoom();
+                                        _resendCurrentImage(imageService);
+                                      },
+                                      icon: AppIcon(
+                                        HugeIcons.strokeRoundedRefresh,
+                                      ),
+                                      tooltip: 'Reset Zoom',
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 8),
                                 Row(
@@ -241,24 +225,13 @@ class PresentImageScreen extends StatelessWidget {
                                     IconButton.filledTonal(
                                       onPressed: () {
                                         imageService.zoomOut();
-                                        if (imageService.currentImagePath !=
-                                            null) {
-                                          serverService.sendMessage(
-                                            '',
-                                            'image',
-                                            {
-                                              'imagePath':
-                                                  imageService.currentImagePath,
-                                            },
-                                          );
-                                        }
+                                        _resendCurrentImage(imageService);
                                       },
                                       icon: AppIcon(
                                         HugeIcons.strokeRoundedZoomOutArea,
                                       ),
                                       tooltip: 'Zoom Out',
                                     ),
-                                    const SizedBox(width: 8),
                                     Expanded(
                                       child: Slider(
                                         value: imageService.zoomLevel,
@@ -267,62 +240,20 @@ class PresentImageScreen extends StatelessWidget {
                                         divisions: 25,
                                         label:
                                             '${(imageService.zoomLevel * 100).toInt()}%',
-                                        onChanged: (value) {
-                                          imageService.setZoomLevel(value);
-                                        },
-                                        onChangeEnd: (value) {
-                                          if (imageService.currentImagePath !=
-                                              null) {
-                                            serverService
-                                                .sendMessage('', 'image', {
-                                                  'imagePath': imageService
-                                                      .currentImagePath,
-                                                });
-                                          }
-                                        },
+                                        onChanged: imageService.setZoomLevel,
+                                        onChangeEnd: (_) =>
+                                            _resendCurrentImage(imageService),
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
                                     IconButton.filledTonal(
                                       onPressed: () {
                                         imageService.zoomIn();
-                                        if (imageService.currentImagePath !=
-                                            null) {
-                                          serverService.sendMessage(
-                                            '',
-                                            'image',
-                                            {
-                                              'imagePath':
-                                                  imageService.currentImagePath,
-                                            },
-                                          );
-                                        }
+                                        _resendCurrentImage(imageService);
                                       },
                                       icon: AppIcon(
                                         HugeIcons.strokeRoundedZoomInArea,
                                       ),
                                       tooltip: 'Zoom In',
-                                    ),
-                                    const SizedBox(width: 8),
-                                    IconButton.outlined(
-                                      onPressed: () {
-                                        imageService.resetZoom();
-                                        if (imageService.currentImagePath !=
-                                            null) {
-                                          serverService.sendMessage(
-                                            '',
-                                            'image',
-                                            {
-                                              'imagePath':
-                                                  imageService.currentImagePath,
-                                            },
-                                          );
-                                        }
-                                      },
-                                      icon: AppIcon(
-                                        HugeIcons.strokeRoundedRefresh,
-                                      ),
-                                      tooltip: 'Reset Zoom',
                                     ),
                                   ],
                                 ),
@@ -402,14 +333,18 @@ class PresentImageScreen extends StatelessWidget {
                                           ).colorScheme.onPrimary,
                                         ),
                                         const SizedBox(width: 4),
-                                        Text(
-                                          'Presenting',
-                                          style: TextStyle(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onPrimary,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
+                                        Flexible(
+                                          child: Text(
+                                            'Presenting',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onPrimary,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
                                       ],

@@ -1,3 +1,5 @@
+import '../../../../utils/time_format.dart';
+
 /// Formats a `yyyy-MM-dd` day key as a human label: "Today", "Yesterday",
 /// "MMM d" for the current year, or "MMM d, yyyy" otherwise.
 String formatHistoryDayLabel(String dayKey) {
@@ -12,33 +14,14 @@ String formatHistoryDayLabel(String dayKey) {
   );
   if (d == today) return 'Today';
   if (d == yesterday) return 'Yesterday';
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  final month = months[d.month - 1];
+  final month = monthAbbreviations[d.month - 1];
   if (d.year == now.year) return '$month ${d.day}';
   return '$month ${d.day}, ${d.year}';
 }
 
 /// Formats an ISO-8601 [timestamp] as a local 12-hour time, e.g. "3:45 PM".
-String formatHistoryTime(String timestamp) {
-  final dt = DateTime.parse(timestamp).toLocal();
-  final h = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
-  final m = dt.minute.toString().padLeft(2, '0');
-  final period = dt.hour >= 12 ? 'PM' : 'AM';
-  return '$h:$m $period';
-}
+String formatHistoryTime(String timestamp) =>
+    formatClockTime(DateTime.parse(timestamp).toLocal());
 
 /// Groups [entries] (each expected to have a `timestamp` ISO-8601 key) by
 /// local calendar day (`yyyy-MM-dd`), preserving the order of [entries]

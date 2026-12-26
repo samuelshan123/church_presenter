@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../../services/web_search_service.dart';
 import '../../../../../services/server_service.dart';
+import '../../../../widgets/message_view.dart';
 import '../../../../widgets/search_input_decoration.dart';
 import 'web_song_detail_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -142,70 +143,25 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
 
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(
-                HugeIcons.strokeRoundedWifiDisconnected01,
-                size: 48,
-                color: Colors.grey,
-              ),
-              const SizedBox(height: 16),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              OutlinedButton(onPressed: _search, child: const Text('Retry')),
-            ],
-          ),
-        ),
+      return MessageView(
+        icon: HugeIcons.strokeRoundedWifiDisconnected01,
+        title: _error!,
+        action: OutlinedButton(onPressed: _search, child: const Text('Retry')),
       );
     }
 
     if (!_hasSearched) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(
-              HugeIcons.strokeRoundedGlobe02,
-              size: 64,
-              color: Theme.of(context).colorScheme.primary.withOpacity(0.4),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Search for Tamil Christian songs\nfrom the web',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5),
-              ),
-            ),
-          ],
-        ),
+      return const MessageView(
+        icon: HugeIcons.strokeRoundedGlobe02,
+        title: 'Search for Tamil Christian songs from the web',
       );
     }
 
     if (_results.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(
-              HugeIcons.strokeRoundedSearchRemove,
-              size: 48,
-              color: Colors.grey,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'No results found.\nTry a different search term.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5),
-              ),
-            ),
-          ],
-        ),
+      return const MessageView(
+        icon: HugeIcons.strokeRoundedSearchRemove,
+        title: 'No results found',
+        subtitle: 'Try a different search term.',
       );
     }
 
@@ -254,12 +210,15 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                           color: Colors.grey,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          domain,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
+                        Flexible(
+                          child: Text(
+                            domain,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                          ),
                         ),
                       ],
                     ),

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:hugeicons/hugeicons.dart';
+import 'package:provider/provider.dart';
 import '../../services/presenter_config_service.dart';
+import 'app_icon.dart';
+import 'color_picker_sheet.dart';
 
 /// Reusable presenter settings panel.
 /// Used in the Settings screen and in the quick-access dialog on detail screens.
@@ -28,71 +31,23 @@ class _PresenterSettingsPanelState extends State<PresenterSettingsPanel> {
 
   void _onConfigChanged() => setState(() {});
 
-  void _showColorPicker(BuildContext context, {required bool isBackground}) {
-    Color currentColor = isBackground
-        ? (widget.presenterConfig.bgColorValue ?? Colors.black)
-        : (widget.presenterConfig.fgColorValue ?? Colors.white);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                isBackground ? 'Pick Background Color' : 'Pick Text Color',
-                style: Theme.of(ctx).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: ColorPicker(
-                    pickerColor: currentColor,
-                    onColorChanged: (color) => currentColor = color,
-                    pickerAreaHeightPercent: 0.8,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () {
-                        final hex = widget.presenterConfig.colorToHex(
-                          currentColor,
-                        );
-                        if (isBackground) {
-                          widget.presenterConfig.setBgColor(hex);
-                        } else {
-                          widget.presenterConfig.setFgColor(hex);
-                        }
-                        Navigator.of(ctx).pop();
-                      },
-                      child: const Text('Select'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _showColorPicker({required bool isBackground}) async {
+    final config = widget.presenterConfig;
+    final color = await showColorPickerSheet(
+      context,
+      title: isBackground ? 'Pick Background Color' : 'Pick Text Color',
+      initialColor: isBackground
+          ? (config.bgColorValue ?? Colors.black)
+          : (config.fgColorValue ?? Colors.white),
     );
+    if (color == null) return;
+
+    final hex = config.colorToHex(color);
+    if (isBackground) {
+      config.setBgColor(hex);
+    } else {
+      config.setFgColor(hex);
+    }
   }
 
   @override
@@ -123,7 +78,7 @@ class _PresenterSettingsPanelState extends State<PresenterSettingsPanel> {
           isDefault: widget.presenterConfig.bgColor == 'default',
           defaultLabel: 'Default (Black Gradient)',
           currentLabel: widget.presenterConfig.bgColor,
-          onTap: () => _showColorPicker(context, isBackground: true),
+          onTap: () => _showColorPicker(isBackground: true),
           onReset: widget.presenterConfig.bgColor != 'default'
               ? () => widget.presenterConfig.setBgColor('default')
               : null,
@@ -139,7 +94,7 @@ class _PresenterSettingsPanelState extends State<PresenterSettingsPanel> {
           defaultLabel: 'Default (White)',
           currentLabel: widget.presenterConfig.fgColor,
           foregroundForDefault: Colors.black,
-          onTap: () => _showColorPicker(context, isBackground: false),
+          onTap: () => _showColorPicker(isBackground: false),
           onReset: widget.presenterConfig.fgColor != 'default'
               ? () => widget.presenterConfig.setFgColor('default')
               : null,
@@ -229,18 +184,31 @@ class _ColorSwatch extends StatelessWidget {
   }
 }
 
-/// Shows a quick-access presenter settings bottom sheet.
-/// Call from any screen that imports this file.
-void showPresenterSettingsDialog(
+/// App-bar button that opens the presenter settings in a bottom sheet, for the
+/// screens you present from.
+class PresenterSettingsButton extends StatelessWidget {
+  const PresenterSettingsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: AppIcon(HugeIcons.strokeRoundedSlidersHorizontal),
+      tooltip: 'Presenter Settings',
+      onPressed: () => _showPresenterSettingsSheet(
+        context,
+        context.read<PresenterConfigService>(),
+      ),
+    );
+  }
+}
+
+void _showPresenterSettingsSheet(
   BuildContext context,
   PresenterConfigService presenterConfig,
 ) {
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
     builder: (context) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),

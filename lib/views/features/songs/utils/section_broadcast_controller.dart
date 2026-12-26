@@ -16,7 +16,7 @@ mixin SectionBroadcastController<T extends StatefulWidget> on State<T> {
   ServerService? get serverService;
   List<String> get sections;
 
-  bool get _serverActive => serverService != null && serverService!.isRunning;
+  bool get serverActive => serverService?.isRunning ?? false;
 
   void initSectionBroadcastListener() {
     globalPresenterConfig.addListener(_onPresenterConfigChanged);
@@ -27,14 +27,14 @@ mixin SectionBroadcastController<T extends StatefulWidget> on State<T> {
   }
 
   void _onPresenterConfigChanged() {
-    if (selectedSectionIndex != null && _serverActive) {
+    if (selectedSectionIndex != null && serverActive) {
       serverService!.sendMessage(sections[selectedSectionIndex!], 'song', {});
     }
   }
 
   void selectSection(int index) {
     setState(() => selectedSectionIndex = index);
-    if (_serverActive) {
+    if (serverActive) {
       serverService!.sendMessage(sections[index], 'song', {});
     }
   }
@@ -57,7 +57,7 @@ mixin SectionBroadcastController<T extends StatefulWidget> on State<T> {
 
   void clearBroadcast() {
     setState(() => selectedSectionIndex = null);
-    if (_serverActive) {
+    if (serverActive) {
       serverService!.sendMessage('', 'song', {});
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

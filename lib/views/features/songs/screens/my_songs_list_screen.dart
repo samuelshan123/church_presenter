@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../db/database_helper.dart';
 import '../../../../db/models/song_list.dart';
-import '../utils/confirm_delete_dialog.dart';
 import '../utils/list_name_sheet.dart';
 import '../widgets/compact_action_button.dart';
 import 'view_list_songs_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/confirm_dialog.dart';
 
 class MySongsListScreen extends StatefulWidget {
   const MySongsListScreen({super.key});
@@ -84,7 +84,7 @@ class _MySongsListScreenState extends State<MySongsListScreen> {
       return;
     }
 
-    final confirmed = await confirmDelete(
+    final confirmed = await confirmAction(
       context,
       title: 'Delete List',
       message: 'Are you sure you want to delete "${list.name}"?',

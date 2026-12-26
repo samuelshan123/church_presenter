@@ -20,7 +20,11 @@ class BibleLanguageToggle extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        // Derived from the theme so the toggle keeps the app font.
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       segments: [
         for (final language in BibleLanguage.values)

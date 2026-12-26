@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 
-/// Shows a Cancel/Delete confirmation dialog and returns `true` if the user
-/// confirmed deletion.
-Future<bool> confirmDelete(
+/// Asks the user to confirm a destructive action and returns `true` if they
+/// did.
+Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String message,
+  String confirmLabel = 'Delete',
 }) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(title),
       content: Text(message),
+      scrollable: true,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
@@ -19,8 +21,10 @@ Future<bool> confirmDelete(
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
-          style: TextButton.styleFrom(foregroundColor: Colors.red),
-          child: const Text('Delete'),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          child: Text(confirmLabel),
         ),
       ],
     ),

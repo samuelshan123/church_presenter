@@ -7,6 +7,8 @@ import 'song_sync_screen.dart';
 import 'view_song_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/message_view.dart';
+import '../../../widgets/search_input_decoration.dart';
 
 // ---------------------------------------------------------------------------
 // Tamil letter index
@@ -48,7 +50,7 @@ const List<String> _kTamilAlphabet = [
 // ---------------------------------------------------------------------------
 
 /// Top-level entry for the synced Tamil song library.
-/// Displays a 4-column grid of Tamil letters; tapping one opens [SongsByLetterScreen].
+/// Displays a responsive grid of Tamil letters; tapping one opens [SongsByLetterScreen].
 class BrowseSongsScreen extends StatelessWidget {
   const BrowseSongsScreen({super.key});
 
@@ -245,36 +247,12 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
           // Search bar
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: SearchBar(
+            child: TextField(
               controller: _searchCtrl,
-              hintText: 'Search in "${widget.letter}" songs…',
-              leading: AppIcon(HugeIcons.strokeRoundedSearch01, size: 20),
-              trailing: [
-                if (_searchCtrl.text.isNotEmpty)
-                  IconButton(
-                    icon: AppIcon(HugeIcons.strokeRoundedCancel01, size: 18),
-                    onPressed: _searchCtrl.clear,
-                  ),
-              ],
-              elevation: WidgetStateProperty.all(1),
-              padding: WidgetStateProperty.all(
-                const EdgeInsets.symmetric(horizontal: 12),
-              ),
-            ),
-          ),
-
-          // Count
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _isLoading
-                    ? 'Loading…'
-                    : '${_songs.length} song${_songs.length == 1 ? '' : 's'}',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
+              decoration: searchInputDecoration(
+                hintText: 'Search in "${widget.letter}" songs…',
+                hasValue: _searchCtrl.text.isNotEmpty,
+                onClear: _searchCtrl.clear,
               ),
             ),
           ),
@@ -284,108 +262,90 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _songs.isEmpty
-                ? _EmptyState(letter: widget.letter)
-                : ListView.separated(
+                ? MessageView(
+                    icon: HugeIcons.strokeRoundedMusicNoteSquare01,
+                    title: 'No songs found for "${widget.letter}"',
+                    subtitle: 'Sync songs first from the Sync Songs page.',
+                    action: FilledButton.icon(
+                      onPressed: () =>
+                          Navigator.push(context, SongSyncScreen.route()),
+                      icon: AppIcon(HugeIcons.strokeRoundedRefresh04),
+                      label: const Text('Sync Songs'),
+                    ),
+                  )
+                : CustomScrollView(
                     physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                    itemCount: _songs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) {
-                      final s = _songs[index];
-                      final isOpening = _openingId == s.remoteId;
-                      return Card(
-                        margin: EdgeInsets.zero,
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 4,
-                          ),
-                          leading: CircleAvatar(
-                            radius: 18,
-                            backgroundColor: cs.primary.withValues(alpha: 0.1),
-                            child: Text(
-                              s.title.isNotEmpty ? s.title[0] : '?',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: cs.primary,
-                              ),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverToBoxAdapter(
+                          child: Text(
+                            '${_songs.length} song${_songs.length == 1 ? '' : 's'}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: cs.onSurfaceVariant,
                             ),
                           ),
-                          title: Text(
-                            s.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: isOpening
-                              ? SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: cs.primary,
-                                  ),
-                                )
-                              : AppIcon(
-                                  HugeIcons.strokeRoundedArrowRight01,
-                                  size: 20,
-                                ),
-                          onTap: () => _openSong(s.remoteId, s.title),
                         ),
-                      );
-                    },
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                        sliver: SliverList.separated(
+                          itemCount: _songs.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, index) {
+                            final s = _songs[index];
+                            final isOpening = _openingId == s.remoteId;
+                            return Card(
+                              margin: EdgeInsets.zero,
+                              child: ListTile(
+                                dense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 4,
+                                ),
+                                leading: CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: cs.primary.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  child: Text(
+                                    s.title.isNotEmpty ? s.title[0] : '?',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: cs.primary,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(
+                                  s.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: isOpening
+                                    ? SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: cs.primary,
+                                        ),
+                                      )
+                                    : AppIcon(
+                                        HugeIcons.strokeRoundedArrowRight01,
+                                        size: 20,
+                                      ),
+                                onTap: () => _openSong(s.remoteId, s.title),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Empty state
-// ---------------------------------------------------------------------------
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.letter});
-  final String letter;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(
-            HugeIcons.strokeRoundedMusicNoteSquare01,
-            size: 64,
-            color: cs.onSurface.withValues(alpha: 0.2),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'No songs found for "$letter"',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.45),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Sync songs first from the Sync Songs page.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: cs.onSurface.withValues(alpha: 0.35),
-            ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () => Navigator.push(context, SongSyncScreen.route()),
-            icon: AppIcon(HugeIcons.strokeRoundedRefresh04),
-            label: const Text('Sync Songs'),
           ),
         ],
       ),

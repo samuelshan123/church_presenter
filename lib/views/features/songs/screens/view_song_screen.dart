@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../../db/database_helper.dart';
 import '../../../../db/models/song.dart';
 import '../../../../db/models/song_list.dart';
-import '../../../../main.dart';
 import '../../../../services/server_service.dart';
-import '../../../widgets/broadcast_info_banner.dart';
 import '../../../widgets/broadcast_control_bar.dart';
+import '../../../widgets/list_sheet.dart';
 import '../../../widgets/presenter_settings_panel.dart';
 import '../utils/list_name_sheet.dart';
 import '../utils/section_broadcast_controller.dart';
 import '../utils/song_section_parser.dart';
+import '../widgets/song_section_tile.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
 
@@ -65,9 +65,6 @@ class _ViewSongScreenState extends State<ViewSongScreen>
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (context) => _AddToListSheet(
         songId: song.id!,
         lists: lists,
@@ -79,10 +76,10 @@ class _ViewSongScreenState extends State<ViewSongScreen>
 
   @override
   Widget build(BuildContext context) {
-    final serverActive =
-        widget.serverService != null && widget.serverService!.isRunning;
-
     return Scaffold(
+      // No text field of its own: only sheets on top open the keyboard, and
+      // they handle it themselves.
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Text(widget.song.title),
         elevation: 0,
@@ -92,22 +89,14 @@ class _ViewSongScreenState extends State<ViewSongScreen>
             tooltip: 'Add to List',
             onPressed: _showAddToListDialog,
           ),
-          IconButton(
-            icon: AppIcon(HugeIcons.strokeRoundedSlidersHorizontal),
-            tooltip: 'Presenter Settings',
-            onPressed: () =>
-                showPresenterSettingsDialog(context, globalPresenterConfig),
-          ),
+          const PresenterSettingsButton(),
         ],
       ),
       body: Column(
         children: [
           if (serverActive)
-            const BroadcastInfoBanner(
-              message: 'Tap any section to broadcast to connected devices',
-            ),
-          if (serverActive)
             BroadcastControlBar(
+              hint: 'Tap any section to broadcast to connected devices',
               onPrevious: previousSection,
               onNext: nextSection,
               onClear: clearBroadcast,
@@ -118,59 +107,11 @@ class _ViewSongScreenState extends State<ViewSongScreen>
             child: ListView.builder(
               padding: const EdgeInsets.all(12),
               itemCount: _sections.length,
-              itemBuilder: (context, index) {
-                final isSelected = selectedSectionIndex == index;
-                final colorScheme = Theme.of(context).colorScheme;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: isSelected
-                        ? colorScheme.primaryContainer
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      onTap: () => selectSection(index),
-                      borderRadius: BorderRadius.circular(16),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isSelected
-                                ? Theme.of(context).colorScheme.primary
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.outline.withValues(alpha: 0.2),
-                            width: isSelected ? 2 : 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _sections[index],
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.6,
-                                    color: isSelected
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimaryContainer
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+              itemBuilder: (context, index) => SongSectionTile(
+                text: _sections[index],
+                isSelected: selectedSectionIndex == index,
+                onTap: () => selectSection(index),
+              ),
             ),
           ),
         ],
@@ -264,65 +205,41 @@ class _AddToListSheetState extends State<_AddToListSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.6,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Add to List',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+    return ListSheet(
+      title: 'Add to List',
+      trailing: TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Done'),
+      ),
+      body: _lists.isEmpty
+          ? const Center(child: Text('No lists yet. Create one below.'))
+          : ListView.builder(
+              itemCount: _lists.length,
+              itemBuilder: (context, index) {
+                final list = _lists[index];
+                final inList = _membership[list.id!] ?? false;
+                return ListTile(
+                  leading: AppIcon(
+                    list.isDefault
+                        ? HugeIcons.strokeRoundedStar
+                        : HugeIcons.strokeRoundedPlayList,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Done'),
-                  ),
-                ],
-              ),
+                  title: Text(list.name),
+                  trailing: inList
+                      ? AppIcon(
+                          HugeIcons.strokeRoundedCheckmarkCircle02,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
+                      : AppIcon(HugeIcons.strokeRoundedPlusSignCircle),
+                  onTap: () => _toggleList(list),
+                );
+              },
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: _lists.isEmpty
-                  ? const Center(child: Text('No lists yet. Create one below.'))
-                  : ListView.builder(
-                      itemCount: _lists.length,
-                      itemBuilder: (context, index) {
-                        final list = _lists[index];
-                        final inList = _membership[list.id!] ?? false;
-                        return ListTile(
-                          leading: AppIcon(
-                            list.isDefault
-                                ? HugeIcons.strokeRoundedStar
-                                : HugeIcons.strokeRoundedPlayList,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          title: Text(list.name),
-                          trailing: inList
-                              ? AppIcon(
-                                  HugeIcons.strokeRoundedCheckmarkCircle02,
-                                  color: Theme.of(context).colorScheme.primary,
-                                )
-                              : AppIcon(HugeIcons.strokeRoundedPlusSignCircle),
-                          onTap: () => _toggleList(list),
-                        );
-                      },
-                    ),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: AppIcon(HugeIcons.strokeRoundedFolderAdd),
-              title: const Text('Create New List'),
-              onTap: _createAndAddToList,
-            ),
-          ],
-        ),
+      footer: ListTile(
+        leading: AppIcon(HugeIcons.strokeRoundedFolderAdd),
+        title: const Text('Create New List'),
+        onTap: _createAndAddToList,
       ),
     );
   }

@@ -119,7 +119,12 @@ ThemeData _buildTheme(Brightness brightness) {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       shape: buttonShape,
     ),
-    bottomSheetTheme: const BottomSheetThemeData(showDragHandle: true),
+    bottomSheetTheme: const BottomSheetThemeData(
+      showDragHandle: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+    ),
     inputDecorationTheme: _buildInputDecorationTheme(colorScheme),
   );
 }

@@ -104,18 +104,21 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        title: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Church Presenter'),
-            if (_versionLabel != null)
-              Text(
-                _versionLabel!,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: 0.6),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Church Presenter'),
+              if (_versionLabel != null)
+                Text(
+                  _versionLabel!,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         centerTitle: true,
         elevation: 0,

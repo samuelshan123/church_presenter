@@ -13,68 +13,66 @@ class SongsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Songs'), elevation: 0),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _buildMenuCard(
-              context,
-              icon: HugeIcons.strokeRoundedMusicNote01,
-              title: 'All Songs',
-              subtitle: 'Browse and select from all available songs',
-              color: Colors.purple,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const BrowseSongsScreen(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            _buildMenuCard(
-              context,
-              icon: HugeIcons.strokeRoundedListMusic,
-              title: 'My Songs List',
-              subtitle: 'Add custom songs to your personal list',
-              color: Colors.blue,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const MySongsListScreen(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            _buildMenuCard(
-              context,
-              icon: HugeIcons.strokeRoundedGlobe02,
-              title: 'Web Search (beta)',
-              subtitle: 'Search and import Tamil Christian songs from the web',
-              color: Colors.teal,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const WebSearchScreen(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            _buildMenuCard(
-              context,
-              icon: HugeIcons.strokeRoundedRefresh04,
-              title: 'Sync Songs',
-              subtitle: 'Download and sync Tamil songs from the CDN',
-              color: Colors.indigo,
-              onTap: () => Navigator.push(context, SongSyncScreen.route()),
-            ),
-          ],
-        ),
+        children: [
+          _buildMenuCard(
+            context,
+            icon: HugeIcons.strokeRoundedMusicNote01,
+            title: 'All Songs',
+            subtitle: 'Browse and select from all available songs',
+            color: Colors.purple,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const BrowseSongsScreen(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          _buildMenuCard(
+            context,
+            icon: HugeIcons.strokeRoundedListMusic,
+            title: 'My Songs List',
+            subtitle: 'Add custom songs to your personal list',
+            color: Colors.blue,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const MySongsListScreen(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          _buildMenuCard(
+            context,
+            icon: HugeIcons.strokeRoundedGlobe02,
+            title: 'Web Search (beta)',
+            subtitle: 'Search and import Tamil Christian songs from the web',
+            color: Colors.teal,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const WebSearchScreen(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          _buildMenuCard(
+            context,
+            icon: HugeIcons.strokeRoundedRefresh04,
+            title: 'Sync Songs',
+            subtitle: 'Download and sync Tamil songs from the CDN',
+            color: Colors.indigo,
+            onTap: () => Navigator.push(context, SongSyncScreen.route()),
+          ),
+        ],
       ),
     );
   }

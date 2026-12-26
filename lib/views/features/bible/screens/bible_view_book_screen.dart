@@ -11,8 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../../widgets/broadcast_info_banner.dart';
 import '../../../widgets/broadcast_control_bar.dart';
+import '../../../widgets/list_sheet.dart';
+import '../../../widgets/message_view.dart';
 import '../../../widgets/presenter_settings_panel.dart';
 import '../../../widgets/search_input_decoration.dart';
 import '../utils/bible_book_utils.dart';
@@ -66,8 +67,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
 
   BibleLanguage get _language => globalBibleLanguage.language;
 
-  bool get _isBroadcasting =>
-      widget.serverService != null && widget.serverService!.isRunning;
+  bool get _isBroadcasting => widget.serverService?.isRunning ?? false;
 
   /// "யோவான் 3:16" / "John 3:16" — the reference in the current language.
   String _referenceFor(BibleVerse verse) =>
@@ -186,9 +186,6 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (BuildContext sheetContext) {
         return _BookSelectorSheet(
           allBooks: _allBooks,
@@ -285,9 +282,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
 
     await showModalBottomSheet<void>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      isScrollControlled: true,
       builder: (sheetContext) {
         return SafeArea(
           child: Column(
@@ -448,7 +443,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
     });
 
     // Send empty message to clear the display
-    if (widget.serverService != null && widget.serverService!.isRunning) {
+    if (_isBroadcasting) {
       widget.serverService!.sendMessage('', 'bible', {});
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -479,33 +474,43 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: colorScheme.outlineVariant),
           ),
-          // Narrow phones fall back to "Ch"/"V" so a three-digit chapter
-          // (Psalms 119) still fits beside the language toggle.
+          // Narrow phones fall back to "Ch"/"V", then give up the arrow and
+          // the label too, so a three-digit chapter (Psalms 119) is always
+          // readable beside the language toggle.
           child: LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                Text(
-                  '${constraints.maxWidth < 100 ? shortLabel : label} ',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return Row(
+                children: [
+                  if (width >= 45)
+                    Text(
+                      '${width < 100 ? shortLabel : label} ',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                    overflow: TextOverflow.ellipsis,
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        value,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 2),
-                AppIcon(HugeIcons.strokeRoundedArrowDown01, size: 18),
-              ],
-            ),
+                  if (width >= 70) ...[
+                    const SizedBox(width: 2),
+                    AppIcon(HugeIcons.strokeRoundedArrowDown01, size: 18),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -514,10 +519,10 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final serverActive =
-        widget.serverService != null && widget.serverService!.isRunning;
-
     return Scaffold(
+      // No text field of its own: only sheets on top open the keyboard, and
+      // they handle it themselves.
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Row(
           children: [
@@ -545,46 +550,25 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
         elevation: 0,
         actions: [
           BibleVerseHistoryButton(onEntrySelected: _navigateToHistoryEntry),
-          IconButton(
-            icon: AppIcon(HugeIcons.strokeRoundedSlidersHorizontal),
-            tooltip: 'Presenter Settings',
-            onPressed: () =>
-                showPresenterSettingsDialog(context, globalPresenterConfig),
-          ),
+          const PresenterSettingsButton(),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    HugeIcons.strokeRoundedAlertCircle,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _loadChapterData,
-                    child: const Text('Retry'),
-                  ),
-                ],
+          ? MessageView(
+              icon: HugeIcons.strokeRoundedAlertCircle,
+              iconColor: Theme.of(context).colorScheme.error,
+              title: _error!,
+              action: FilledButton(
+                onPressed: _loadChapterData,
+                child: const Text('Retry'),
               ),
             )
           : _verses.isEmpty
-          ? Center(
-              child: Text(
-                'No verses found',
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
+          ? const MessageView(
+              icon: HugeIcons.strokeRoundedBookOpenText,
+              title: 'No verses found',
             )
           : Column(
               children: [
@@ -621,12 +605,9 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
                     ],
                   ),
                 ),
-                if (serverActive)
-                  const BroadcastInfoBanner(
-                    message: 'Tap any verse to broadcast to connected devices',
-                  ),
-                if (serverActive)
+                if (_isBroadcasting)
                   BroadcastControlBar(
+                    hint: 'Tap any verse to broadcast to connected devices',
                     onPrevious: _previousVerse,
                     onNext: _nextVerse,
                     onClear: _clearBroadcast,
@@ -713,82 +694,61 @@ class _BookSelectorSheetState extends State<_BookSelectorSheet> {
   Widget build(BuildContext context) {
     final filteredBooks = filterBooksByQuery(widget.allBooks, _query);
 
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.75,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Select Book',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: TextField(
-                controller: _searchController,
-                autofocus: true,
-                onChanged: (value) => setState(() => _query = value),
-                decoration: searchInputDecoration(
-                  hintText: 'Search books',
-                  hasValue: _query.isNotEmpty,
-                  onClear: () {
-                    _searchController.clear();
-                    setState(() => _query = '');
-                  },
-                ),
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: filteredBooks.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No books match "${_searchController.text}"',
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: filteredBooks.length,
-                      itemBuilder: (context, index) {
-                        final book = filteredBooks[index];
-                        final isSelected =
-                            book.english == widget.currentBook?.english;
-                        return ListTile(
-                          selected: isSelected,
-                          leading: AppIcon(
-                            isSelected
-                                ? HugeIcons.strokeRoundedCheckmarkCircle02
-                                : HugeIcons.strokeRoundedBook02,
-                            color: isSelected
-                                ? Theme.of(context).colorScheme.primary
-                                : null,
-                          ),
-                          title: Text(
-                            book.nameIn(globalBibleLanguage.language),
-                            style: TextStyle(
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                          subtitle: Text(
-                            book.otherNameThan(globalBibleLanguage.language),
-                          ),
-                          onTap: () => widget.onBookSelected(book),
-                        );
-                      },
-                    ),
-            ),
-          ],
+    return ListSheet(
+      title: 'Select Book',
+      heightFactor: 0.75,
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: TextField(
+          controller: _searchController,
+          // On a short screen the keyboard would hide the whole list.
+          autofocus: MediaQuery.sizeOf(context).height >= 600,
+          onChanged: (value) => setState(() => _query = value),
+          decoration: searchInputDecoration(
+            hintText: 'Search books',
+            hasValue: _query.isNotEmpty,
+            onClear: () {
+              _searchController.clear();
+              setState(() => _query = '');
+            },
+          ),
         ),
       ),
+      body: filteredBooks.isEmpty
+          ? MessageView(
+              icon: HugeIcons.strokeRoundedSearchRemove,
+              title: 'No books match "$_query"',
+            )
+          : ListView.builder(
+              itemCount: filteredBooks.length,
+              itemBuilder: (context, index) {
+                final book = filteredBooks[index];
+                final isSelected = book.english == widget.currentBook?.english;
+                return ListTile(
+                  selected: isSelected,
+                  leading: AppIcon(
+                    isSelected
+                        ? HugeIcons.strokeRoundedCheckmarkCircle02
+                        : HugeIcons.strokeRoundedBook02,
+                    color: isSelected
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  title: Text(
+                    book.nameIn(globalBibleLanguage.language),
+                    style: TextStyle(
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
+                  ),
+                  subtitle: Text(
+                    book.otherNameThan(globalBibleLanguage.language),
+                  ),
+                  onTap: () => widget.onBookSelected(book),
+                );
+              },
+            ),
     );
   }
 }

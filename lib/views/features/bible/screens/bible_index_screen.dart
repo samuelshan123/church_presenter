@@ -1,10 +1,10 @@
-import 'package:church_presenter/main.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../services/bible_language_service.dart';
 import '../../../../services/bible_service.dart';
 import '../../../../services/server_service.dart';
 import '../../../../db/models/bible_book.dart';
+import '../../../widgets/message_view.dart';
 import '../../../widgets/presenter_settings_panel.dart';
 import '../../../widgets/search_input_decoration.dart';
 import '../utils/bible_book_utils.dart';
@@ -110,12 +110,7 @@ class _BibleIndexScreenState extends State<BibleIndexScreen> {
           const BibleLanguageToggle(),
           const SizedBox(width: 4),
           BibleVerseHistoryButton(onEntrySelected: _openHistoryEntry),
-          IconButton(
-            icon: AppIcon(HugeIcons.strokeRoundedSlidersHorizontal),
-            tooltip: 'Presenter Settings',
-            onPressed: () =>
-                showPresenterSettingsDialog(context, globalPresenterConfig),
-          ),
+          const PresenterSettingsButton(),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(56),
@@ -139,35 +134,19 @@ class _BibleIndexScreenState extends State<BibleIndexScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(
-                    HugeIcons.strokeRoundedAlertCircle,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _error!,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _loadBooks,
-                    child: const Text('Retry'),
-                  ),
-                ],
+          ? MessageView(
+              icon: HugeIcons.strokeRoundedAlertCircle,
+              iconColor: Theme.of(context).colorScheme.error,
+              title: _error!,
+              action: FilledButton(
+                onPressed: _loadBooks,
+                child: const Text('Retry'),
               ),
             )
           : _filteredBooks.isEmpty
-          ? Center(
-              child: Text(
-                'No books match "$_searchQuery"',
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
+          ? MessageView(
+              icon: HugeIcons.strokeRoundedSearchRemove,
+              title: 'No books match "$_searchQuery"',
             )
           : ListView.builder(
               itemCount: _filteredBooks.length,

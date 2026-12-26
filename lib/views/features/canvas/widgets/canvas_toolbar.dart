@@ -4,6 +4,7 @@ import '../../../../models/canvas_models.dart';
 import '../../../../services/canvas_overlay_service.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/confirm_dialog.dart';
 
 /// Tool, colour, width, and history controls for the canvas.
 ///
@@ -12,6 +13,9 @@ import '../../../widgets/app_icon.dart';
 /// they only affect the *next* stroke, not the current picture.
 class CanvasToolbar extends StatelessWidget {
   final CanvasOverlayService canvas;
+
+  /// Lays the bar out as a scrolling side panel instead of a bottom bar.
+  final bool vertical;
   final bool selecting;
   final ValueChanged<bool> onSelectingChanged;
   final VoidCallback onAddImage;
@@ -20,6 +24,7 @@ class CanvasToolbar extends StatelessWidget {
   const CanvasToolbar({
     super.key,
     required this.canvas,
+    this.vertical = false,
     required this.selecting,
     required this.onSelectingChanged,
     required this.onAddImage,
@@ -46,175 +51,192 @@ class CanvasToolbar extends StatelessWidget {
       color: colorScheme.surface,
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ToolRow(
-                children: [
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedPen01,
-                    label: 'Pen',
-                    selected: !selecting && canvas.tool == DrawTool.pen,
-                    onTap: () {
-                      onSelectingChanged(false);
-                      canvas.setTool(DrawTool.pen);
-                    },
-                  ),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedHighlighter,
-                    label: 'Marker',
-                    selected: !selecting && canvas.tool == DrawTool.highlighter,
-                    onTap: () {
-                      onSelectingChanged(false);
-                      canvas.setTool(DrawTool.highlighter);
-                    },
-                  ),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedEraser,
-                    label: 'Erase',
-                    selected: !selecting && canvas.tool == DrawTool.eraser,
-                    onTap: () {
-                      onSelectingChanged(false);
-                      canvas.setTool(DrawTool.eraser);
-                    },
-                  ),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedMove,
-                    label: 'Move',
-                    selected: selecting,
-                    onTap: () => onSelectingChanged(true),
-                  ),
-                  const _ToolDivider(),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedImage02,
-                    label: 'Image',
-                    selected: false,
-                    onTap: onAddImage,
-                  ),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedUndo03,
-                    label: 'Undo',
-                    selected: false,
-                    enabled: canvas.canUndo,
-                    onTap: () {
-                      canvas.undo();
-                      onChanged();
-                    },
-                  ),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedRedo,
-                    label: 'Redo',
-                    selected: false,
-                    enabled: canvas.canRedo,
-                    onTap: () {
-                      canvas.redo();
-                      onChanged();
-                    },
-                  ),
-                  _ToolButton(
-                    icon: HugeIcons.strokeRoundedDelete03,
-                    label: 'Clear',
-                    selected: false,
-                    enabled: !canvas.isEmpty,
-                    onTap: () => _confirmClear(context),
+        left: !vertical,
+        child: SizedBox(
+          width: vertical ? 168 : null,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ToolRow(
+                  children: [
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedPen01,
+                      label: 'Pen',
+                      selected: !selecting && canvas.tool == DrawTool.pen,
+                      onTap: () {
+                        onSelectingChanged(false);
+                        canvas.setTool(DrawTool.pen);
+                      },
+                    ),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedHighlighter,
+                      label: 'Marker',
+                      selected:
+                          !selecting && canvas.tool == DrawTool.highlighter,
+                      onTap: () {
+                        onSelectingChanged(false);
+                        canvas.setTool(DrawTool.highlighter);
+                      },
+                    ),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedEraser,
+                      label: 'Erase',
+                      selected: !selecting && canvas.tool == DrawTool.eraser,
+                      onTap: () {
+                        onSelectingChanged(false);
+                        canvas.setTool(DrawTool.eraser);
+                      },
+                    ),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedMove,
+                      label: 'Move',
+                      selected: selecting,
+                      onTap: () => onSelectingChanged(true),
+                    ),
+                    const _ToolDivider(),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedImage02,
+                      label: 'Image',
+                      selected: false,
+                      onTap: onAddImage,
+                    ),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedUndo03,
+                      label: 'Undo',
+                      selected: false,
+                      enabled: canvas.canUndo,
+                      onTap: () {
+                        canvas.undo();
+                        onChanged();
+                      },
+                    ),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedRedo,
+                      label: 'Redo',
+                      selected: false,
+                      enabled: canvas.canRedo,
+                      onTap: () {
+                        canvas.redo();
+                        onChanged();
+                      },
+                    ),
+                    _ToolButton(
+                      icon: HugeIcons.strokeRoundedDelete03,
+                      label: 'Clear',
+                      selected: false,
+                      enabled: !canvas.isEmpty,
+                      onTap: () => _confirmClear(context),
+                    ),
+                  ],
+                ),
+
+                // Image actions only appear when something is actually selected,
+                // so the bar stays uncluttered while drawing.
+                if (selecting && hasSelection) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () {
+                          canvas.bringSelectedToFront();
+                          onChanged();
+                        },
+                        icon: AppIcon(
+                          HugeIcons.strokeRoundedSendToBack,
+                          size: 18,
+                        ),
+                        label: const Text('Bring to front'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () {
+                          canvas.deleteSelectedImage();
+                          onChanged();
+                        },
+                        icon: AppIcon(
+                          HugeIcons.strokeRoundedDelete02,
+                          size: 18,
+                        ),
+                        label: const Text('Delete'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.error,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
 
-              // Image actions only appear when something is actually selected,
-              // so the bar stays uncluttered while drawing.
-              if (selecting && hasSelection) ...[
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () {
-                        canvas.bringSelectedToFront();
-                        onChanged();
-                      },
-                      icon: AppIcon(
-                        HugeIcons.strokeRoundedSendToBack,
-                        size: 18,
-                      ),
-                      label: const Text('Bring to front'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () {
-                        canvas.deleteSelectedImage();
-                        onChanged();
-                      },
-                      icon: AppIcon(HugeIcons.strokeRoundedDelete02, size: 18),
-                      label: const Text('Delete'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: colorScheme.error,
-                      ),
-                    ),
-                  ],
-                ),
+                if (!selecting && canvas.tool != DrawTool.eraser) ...[
+                  const SizedBox(height: 4),
+                  _buildPenOptions(),
+                ],
               ],
-
-              if (!selecting && canvas.tool != DrawTool.eraser) ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    for (final color in _palette)
-                      _ColorDot(
-                        color: color,
-                        selected: canvas.color.toARGB32() == color.toARGB32(),
-                        onTap: () => canvas.setColor(color),
-                      ),
-                    Expanded(
-                      child: Slider(
-                        value: canvas.strokeWidth,
-                        min: 0.002,
-                        max: 0.03,
-                        onChanged: canvas.setStrokeWidth,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Future<void> _confirmClear(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear canvas?'),
-        content: const Text(
-          'Removes every image and stroke. This can be undone.',
+  /// Colours and stroke width: on one line when there is room for a slider
+  /// that can actually be dragged, otherwise the slider goes underneath.
+  Widget _buildPenOptions() {
+    final dots = [
+      for (final color in _palette)
+        _ColorDot(
+          color: color,
+          selected: canvas.color.toARGB32() == color.toARGB32(),
+          onTap: () => canvas.setColor(color),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+    ];
+    final slider = Slider(
+      value: canvas.strokeWidth,
+      min: 0.002,
+      max: 0.03,
+      onChanged: canvas.setStrokeWidth,
     );
 
-    if (confirmed ?? false) {
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth >= 320
+          ? Row(
+              children: [
+                ...dots,
+                Expanded(child: slider),
+              ],
+            )
+          : Column(
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  runSpacing: 6,
+                  children: dots,
+                ),
+                slider,
+              ],
+            ),
+    );
+  }
+
+  Future<void> _confirmClear(BuildContext context) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Clear canvas?',
+      message: 'Removes every image and stroke. This can be undone.',
+      confirmLabel: 'Clear',
+    );
+
+    if (confirmed) {
       canvas.clear();
       onChanged();
     }
   }
 }
 
-/// Lays the tool buttons out edge to edge so every tool is visible at once.
-/// Only when the bar is too narrow for a usable tap target per button does it
-/// fall back to horizontal scrolling.
+/// Lays the tool buttons out edge to edge so every tool is visible at once,
+/// wrapping onto more rows when the bar is too narrow for a usable tap target
+/// per button.
 class _ToolRow extends StatelessWidget {
   final List<Widget> children;
 
@@ -241,16 +263,23 @@ class _ToolRow extends StatelessWidget {
             ],
           );
         }
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final child in children)
-                child is _ToolButton
-                    ? SizedBox(width: 62, child: child)
-                    : child,
-            ],
-          ),
+
+        final buttons = children.whereType<_ToolButton>().toList();
+        final perRow = (constraints.maxWidth ~/ _minButtonWidth).clamp(1, 4);
+        return Column(
+          children: [
+            for (var start = 0; start < buttons.length; start += perRow)
+              Row(
+                children: [
+                  for (var i = start; i < start + perRow; i++)
+                    Expanded(
+                      child: i < buttons.length
+                          ? buttons[i]
+                          : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
+          ],
         );
       },
     );

@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../../services/background_service.dart';
 import '../../../../services/image_compression_service.dart';
@@ -14,18 +13,13 @@ class BackgroundScreen extends StatelessWidget {
   const BackgroundScreen({super.key, required this.serverService});
 
   Future<void> _pickImage(BuildContext context) async {
-    final picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+    // Backgrounds are re-fetched by every display on each state change, so
+    // this is the most bandwidth-sensitive image in the app.
+    final image = await ImageCompressionService().pickFromGallery();
 
     if (image != null && context.mounted) {
       final backgroundService = context.read<BackgroundService>();
-      // Backgrounds are re-fetched by every display on each state change, so
-      // this is the most bandwidth-sensitive image in the app.
-      final compressed = await ImageCompressionService().compress(
-        File(image.path),
-      );
-      if (!context.mounted) return;
-      final result = await backgroundService.saveImage(compressed);
+      final result = await backgroundService.saveImage(image);
 
       if (result != null && context.mounted) {
         serverService.broadcastCurrentState();

@@ -139,13 +139,17 @@ class _PresenterScreenState extends State<PresenterScreen> {
                         : info.label,
                     style: const TextStyle(fontSize: 10, color: Colors.white),
                   ),
-                  Text(
-                    info.url,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                  // Shrinks rather than truncating: this gets typed into the
+                  // display device by hand, so the port must stay visible.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      info.url,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -242,6 +246,7 @@ class _PresenterScreenState extends State<PresenterScreen> {
                       widget.serverService.isRunning
                           ? 'Presenter Running'
                           : 'Presenter Offline',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
@@ -296,54 +301,24 @@ class _PresenterScreenState extends State<PresenterScreen> {
             const SizedBox(height: 24),
 
             if (context.watch<CastService>().isConnected) ...[
-              Card(
-                margin: EdgeInsets.zero,
-                color: colorScheme.secondaryContainer,
-                child: ListTile(
-                  leading: AppIcon(
-                    HugeIcons.strokeRoundedCast,
-                    color: colorScheme.onSecondaryContainer,
-                  ),
-                  title: Text(
+              _buildConnectedCard(
+                icon: HugeIcons.strokeRoundedCast,
+                title:
                     'Casting to '
                     '${context.watch<CastService>().deviceName ?? 'TV'}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Everything you present also appears on this TV.',
-                    style: TextStyle(color: colorScheme.onSecondaryContainer),
-                  ),
-                  onTap: () => showCastSheet(context),
-                ),
+                subtitle: 'Everything you present also appears on this TV.',
+                onTap: () => showCastSheet(context),
               ),
               const SizedBox(height: 16),
             ],
 
             if (context.watch<ExternalDisplayService>().isConnected) ...[
-              Card(
-                margin: EdgeInsets.zero,
-                color: colorScheme.secondaryContainer,
-                child: ListTile(
-                  leading: AppIcon(
-                    HugeIcons.strokeRoundedTv01,
-                    color: colorScheme.onSecondaryContainer,
-                  ),
-                  title: Text(
-                    'TV connected',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
-                  ),
-                  subtitle: Text(
+              _buildConnectedCard(
+                icon: HugeIcons.strokeRoundedTv01,
+                title: 'TV connected',
+                subtitle:
                     'The HDMI / AirPlay screen is showing the live slides '
                     'full-screen.',
-                    style: TextStyle(color: colorScheme.onSecondaryContainer),
-                  ),
-                ),
               ),
               const SizedBox(height: 16),
             ],
@@ -429,6 +404,30 @@ class _PresenterScreenState extends State<PresenterScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// Tells the user another screen (Cast, HDMI, AirPlay) is showing the slides.
+  Widget _buildConnectedCard({
+    required HugeIconData icon,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final foreground = colorScheme.onSecondaryContainer;
+    return Card(
+      margin: EdgeInsets.zero,
+      color: colorScheme.secondaryContainer,
+      child: ListTile(
+        leading: AppIcon(icon, color: foreground),
+        title: Text(
+          title,
+          style: TextStyle(fontWeight: FontWeight.w600, color: foreground),
+        ),
+        subtitle: Text(subtitle, style: TextStyle(color: foreground)),
+        onTap: onTap,
       ),
     );
   }

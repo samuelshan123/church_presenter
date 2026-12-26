@@ -40,40 +40,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          label: Text('Light'),
-                          icon: AppIcon(HugeIcons.strokeRoundedSun03, size: 18),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Narrow phones drop the icons, otherwise the labels
+                      // break mid-word ("Syst-em").
+                      final showIcons =
+                          constraints.maxWidth >=
+                          MediaQuery.textScalerOf(context).scale(330);
+                      ButtonSegment<ThemeMode> segment(
+                        ThemeMode mode,
+                        String label,
+                        HugeIconData icon,
+                      ) => ButtonSegment(
+                        value: mode,
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(label),
                         ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          label: Text('Dark'),
-                          icon: AppIcon(
-                            HugeIcons.strokeRoundedMoon02,
-                            size: 18,
-                          ),
+                        icon: showIcons ? AppIcon(icon, size: 18) : null,
+                      );
+
+                      return SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ThemeMode>(
+                          showSelectedIcon: false,
+                          segments: [
+                            segment(
+                              ThemeMode.light,
+                              'Light',
+                              HugeIcons.strokeRoundedSun03,
+                            ),
+                            segment(
+                              ThemeMode.dark,
+                              'Dark',
+                              HugeIcons.strokeRoundedMoon02,
+                            ),
+                            segment(
+                              ThemeMode.system,
+                              'System',
+                              HugeIcons.strokeRoundedSmartPhone01,
+                            ),
+                          ],
+                          selected: {widget.themeService.themeMode},
+                          onSelectionChanged: (selection) {
+                            setState(() {
+                              widget.themeService.setThemeMode(selection.first);
+                            });
+                          },
                         ),
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          label: Text('System'),
-                          icon: AppIcon(
-                            HugeIcons.strokeRoundedSmartPhone01,
-                            size: 18,
-                          ),
-                        ),
-                      ],
-                      selected: {widget.themeService.themeMode},
-                      onSelectionChanged: (selection) {
-                        setState(() {
-                          widget.themeService.setThemeMode(selection.first);
-                        });
-                      },
-                    ),
+                      );
+                    },
                   ),
                 ),
               ],

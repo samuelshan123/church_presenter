@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../../../db/database_helper.dart';
 import '../../../../../db/models/song.dart';
 import '../../../../../db/models/song_list.dart';
-import '../../../../../main.dart';
 import '../../../../../services/server_service.dart';
 import '../../../../../services/web_search_service.dart';
-import '../../../../widgets/broadcast_info_banner.dart';
 import '../../../../widgets/broadcast_control_bar.dart';
+import '../../../../widgets/list_sheet.dart';
 import '../../../../widgets/presenter_settings_panel.dart';
 import '../../utils/section_broadcast_controller.dart';
 import '../../utils/song_section_parser.dart';
+import '../../widgets/song_section_tile.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../../widgets/app_icon.dart';
 
@@ -125,9 +125,7 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
 
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      isScrollControlled: true,
       builder: (ctx) => _SaveBottomSheet(
         lists: lists,
         onSave: (listId) async {
@@ -173,31 +171,17 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
 
   @override
   Widget build(BuildContext context) {
-    final serverActive =
-        widget.serverService != null && widget.serverService!.isRunning;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Web Song'),
         elevation: 0,
-        actions: [
-          IconButton(
-            icon: AppIcon(HugeIcons.strokeRoundedSlidersHorizontal),
-            tooltip: 'Presenter Settings',
-            onPressed: () =>
-                showPresenterSettingsDialog(context, globalPresenterConfig),
-          ),
-        ],
+        actions: [const PresenterSettingsButton()],
       ),
       body: Column(
         children: [
           if (serverActive)
-            const BroadcastInfoBanner(
-              message:
-                  'Tap any section below to broadcast to connected devices',
-            ),
-          if (serverActive)
             BroadcastControlBar(
+              hint: 'Tap any section below to broadcast to connected devices',
               onPrevious: previousSection,
               onNext: nextSection,
               onClear: clearBroadcast,
@@ -321,14 +305,16 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
                       children: [
                         AppIcon(HugeIcons.strokeRoundedListView, size: 18),
                         const SizedBox(width: 8),
-                        Text(
-                          'Preview  •  tap to broadcast',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurface.withOpacity(0.55),
-                              ),
+                        Expanded(
+                          child: Text(
+                            'Preview  •  tap to broadcast',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface.withOpacity(0.55),
+                                ),
+                          ),
                         ),
                       ],
                     ),
@@ -337,44 +323,11 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: _displaySections.length,
-                      itemBuilder: (context, index) {
-                        final isSelected = selectedSectionIndex == index;
-                        return GestureDetector(
-                          onTap: () => selectSection(index),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isSelected
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(
-                                        context,
-                                      ).colorScheme.outline.withOpacity(0.2),
-                                width: isSelected ? 3 : 1,
-                              ),
-                            ),
-                            child: Text(
-                              _displaySections[index],
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    height: 1.6,
-                                    color: isSelected
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimaryContainer
-                                        : Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                  ),
-                            ),
-                          ),
-                        );
-                      },
+                      itemBuilder: (context, index) => SongSectionTile(
+                        text: _displaySections[index],
+                        isSelected: selectedSectionIndex == index,
+                        onTap: () => selectSection(index),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 80),
@@ -407,11 +360,13 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
                 color: Theme.of(context).colorScheme.secondary,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Already saved in your library',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.secondary,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  'Already saved in your library',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.secondary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -455,19 +410,11 @@ class _SaveBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return ListSheet(
+      title: 'Save to…',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         children: [
-          Text(
-            'Save to…',
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 16),
           // All Songs option
           _DestinationTile(
             icon: HugeIcons.strokeRoundedMusicNote01,
