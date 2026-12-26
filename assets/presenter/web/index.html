@@ -7,7 +7,13 @@
   <title>Presenter</title>
 
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@400..800&display=swap');
+    /* Kept with the page, so slides look right on a network without internet. */
+    @font-face {
+      font-family: "Baloo Thambi 2";
+      font-weight: 400 800;
+      font-display: swap;
+      src: url("fonts/BalooThambi2.ttf") format("truetype");
+    }
 
     html,
     body {
@@ -274,7 +280,7 @@
 
   <canvas id="overlay-canvas"></canvas>
 
-  <script src="https://cdn.jsdelivr.net/npm/textfit@2.4.0/textFit.min.js"></script>
+  <script src="textFit.js"></script>
   <script src="celebration.js"></script>
 
   <script>
@@ -863,7 +869,7 @@
       }
     });
 
-    window.addEventListener("resize", function () {
+    function refit() {
       const contentEl = document.getElementById("content");
       const bookEl = document.getElementById("book");
 
@@ -873,7 +879,13 @@
 
       /* Repaint from the normalised source data — nothing is lost on resize. */
       renderOverlay();
-    });
+    }
+
+    window.addEventListener("resize", refit);
+    /* The font is only fetched once there is text to show: fit it again then. */
+    if (document.fonts && document.fonts.addEventListener) {
+      document.fonts.addEventListener("loadingdone", refit);
+    }
 
     if (CAST_MODE) {
       startCastReceiver();

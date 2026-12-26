@@ -474,7 +474,10 @@
 
   window.addEventListener('resize', layOut);
   photo.addEventListener('load', layOut);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layOut);
+  /* The font is only fetched once there is text to show: measure again then. */
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener('loadingdone', layOut);
+  }
   layOut();
 
   window.Celebration = { show: show, fire: fire };

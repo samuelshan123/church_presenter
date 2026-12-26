@@ -73,9 +73,16 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+  fonts:
+  # The slide font. Displays load the same file from the presenter.
+  - family: Baloo Thambi 2
+    fonts:
+    - asset: assets/presenter/web/fonts/BalooThambi2.ttf
   assets:
   - assets/presenter/web/index.html
   - assets/presenter/web/celebration.js
+  - assets/presenter/web/textFit.js
+  - assets/presenter/web/fonts/OFL.txt
   - assets/presenter/web/scenes/
   - assets/bible/
   # English (KJV) — same per-book layout as the Tamil files above.

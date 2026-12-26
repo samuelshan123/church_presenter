@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../models/background_preset.dart';
 import '../../../../models/bible_language.dart';
@@ -190,7 +189,8 @@ class _CelebrationSlideViewState extends State<CelebrationSlideView>
         final area = layout.textArea;
 
         TextStyle style(double size, FontWeight weight, Color color) =>
-            GoogleFonts.balooThambi2(
+            TextStyle(
+              fontFamily: 'Baloo Thambi 2',
               fontSize: size * unit,
               fontWeight: weight,
               color: color,

@@ -176,12 +176,20 @@ class ServerService extends ChangeNotifier {
       }
     });
 
-    // Files index.html loads: the celebration code and the background scenes.
+    // Files index.html loads: scripts, the font and the background scenes.
     // Paths are relative there, so the hosted Cast receiver finds them too.
     router.get(
-      '/celebration.js',
-      (Request request) =>
-          _serveWebAsset('celebration.js', 'application/javascript'),
+      r'/<name|(?:celebration|textFit)\.js>',
+      (Request request, String name) =>
+          _serveWebAsset(name, 'text/javascript; charset=utf-8'),
+    );
+    router.get(
+      r'/fonts/<name|[A-Za-z0-9]+\.ttf>',
+      (Request request, String name) => _serveWebAsset(
+        'fonts/$name',
+        'font/ttf',
+        cacheControl: 'public, max-age=604800',
+      ),
     );
     router.get(
       r'/scenes/<name|[a-z]+\.svg>',
@@ -239,12 +247,16 @@ class ServerService extends ChangeNotifier {
     return router;
   }
 
-  Future<Response> _serveWebAsset(String name, String contentType) async {
+  Future<Response> _serveWebAsset(
+    String name,
+    String contentType, {
+    String cacheControl = 'no-cache',
+  }) async {
     try {
-      final text = await rootBundle.loadString('assets/presenter/web/$name');
+      final data = await rootBundle.load('assets/presenter/web/$name');
       return Response.ok(
-        text,
-        headers: {'Content-Type': contentType, 'Cache-Control': 'no-cache'},
+        Uint8List.sublistView(data),
+        headers: {'Content-Type': contentType, 'Cache-Control': cacheControl},
       );
     } catch (e) {
       return Response.notFound('Not Found');

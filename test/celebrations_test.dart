@@ -72,6 +72,37 @@ void main() {
       }
     });
 
+    test('the display page needs nothing from the internet', () async {
+      final page = await rootBundle.loadString(
+        'assets/presenter/web/index.html',
+      );
+      final paths = [
+        for (final match in RegExp(
+          r'<script src="([^"]+)"|url\("([^"]+)"\)|@import (.+);',
+        ).allMatches(page))
+          match[1] ?? match[2] ?? match[3]!,
+      ];
+      expect(
+        paths,
+        unorderedEquals([
+          'fonts/BalooThambi2.ttf',
+          'textFit.js',
+          'celebration.js',
+        ]),
+      );
+      for (final path in paths) {
+        final response = await server.handler(
+          Request('GET', Uri.parse('http://localhost/$path')),
+        );
+        expect(response.statusCode, 200, reason: path);
+        expect(
+          await response.read().expand((bytes) => bytes).toList(),
+          File('assets/presenter/web/$path').readAsBytesSync(),
+          reason: path,
+        );
+      }
+    });
+
     test('scenes work in displays that block outside links', () {
       for (final preset in kScenePresets) {
         final svg = File(preset.assetPath).readAsStringSync();
