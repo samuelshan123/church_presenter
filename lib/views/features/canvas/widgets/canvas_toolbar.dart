@@ -4,7 +4,7 @@ import '../../../../models/canvas_models.dart';
 import '../../../../services/canvas_overlay_service.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
-import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/confirm_sheet.dart';
 
 /// Tool, colour, width, and history controls for the canvas.
 ///

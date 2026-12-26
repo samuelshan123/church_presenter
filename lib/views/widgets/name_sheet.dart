@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Shows a bottom sheet prompting for a song-list name (used for both
-/// creating and renaming a list) and returns the entered text, or `null` if
-/// the user cancelled.
-Future<String?> showListNameSheet(
+/// Shows a bottom sheet prompting for a name (of a song list or a saved slide,
+/// both new and renamed) and returns the entered text, or `null` if the user
+/// cancelled. [label] is the field's label.
+Future<String?> showNameSheet(
   BuildContext context, {
   required String title,
+  required String label,
   required String confirmLabel,
   String initialValue = '',
 }) {
@@ -32,7 +33,7 @@ Future<String?> showListNameSheet(
               const SizedBox(height: 16),
               TextField(
                 controller: controller,
-                decoration: const InputDecoration(labelText: 'List Name'),
+                decoration: InputDecoration(labelText: label),
                 autofocus: true,
                 onSubmitted: (v) => Navigator.pop(context, v),
               ),

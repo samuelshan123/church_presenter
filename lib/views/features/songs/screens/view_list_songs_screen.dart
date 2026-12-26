@@ -8,7 +8,7 @@ import 'add_edit_song_screen.dart';
 import 'view_song_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
-import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/confirm_sheet.dart';
 import '../../../widgets/message_view.dart';
 
 class ViewListSongsScreen extends StatefulWidget {

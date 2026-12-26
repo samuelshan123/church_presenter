@@ -19,7 +19,7 @@ import '../../../widgets/search_input_decoration.dart';
 import '../utils/bible_book_utils.dart';
 import '../utils/selection_decoration.dart';
 import '../widgets/bible_language_toggle.dart';
-import '../widgets/grid_selector_dialog.dart';
+import '../widgets/grid_selector_sheet.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
 
@@ -204,7 +204,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
   }
 
   void _showChapterSelector() {
-    showGridSelectorDialog(
+    showGridSelectorSheet(
       context,
       title: 'Select Chapter',
       itemCount: _totalChapters,
@@ -396,7 +396,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
 
   void _showVerseSelector() {
     if (_verses.isEmpty) return;
-    showGridSelectorDialog(
+    showGridSelectorSheet(
       context,
       title: 'Select Verse',
       itemCount: _verses.length,

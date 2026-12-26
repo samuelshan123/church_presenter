@@ -6,7 +6,7 @@ import '../../../../services/image_service.dart';
 import '../../../../services/server_service.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
-import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/confirm_sheet.dart';
 import '../../../widgets/message_view.dart';
 
 class PresentImageScreen extends StatelessWidget {

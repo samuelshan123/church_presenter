@@ -6,7 +6,7 @@ import '../../../../services/server_service.dart';
 import '../../../widgets/broadcast_control_bar.dart';
 import '../../../widgets/list_sheet.dart';
 import '../../../widgets/presenter_settings_panel.dart';
-import '../utils/list_name_sheet.dart';
+import '../../../widgets/name_sheet.dart';
 import '../utils/section_broadcast_controller.dart';
 import '../utils/song_section_parser.dart';
 import '../widgets/song_section_tile.dart';
@@ -177,8 +177,9 @@ class _AddToListSheetState extends State<_AddToListSheet> {
   }
 
   Future<void> _createAndAddToList() async {
-    final name = await showListNameSheet(
+    final name = await showNameSheet(
       context,
+      label: 'List Name',
       title: 'New List',
       confirmLabel: 'Create',
     );

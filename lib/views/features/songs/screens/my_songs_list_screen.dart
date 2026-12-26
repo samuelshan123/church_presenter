@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../db/database_helper.dart';
 import '../../../../db/models/song_list.dart';
-import '../utils/list_name_sheet.dart';
+import '../../../widgets/name_sheet.dart';
 import '../widgets/compact_action_button.dart';
 import 'view_list_songs_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
-import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/confirm_sheet.dart';
 
 class MySongsListScreen extends StatefulWidget {
   const MySongsListScreen({super.key});
@@ -36,8 +36,9 @@ class _MySongsListScreenState extends State<MySongsListScreen> {
   }
 
   Future<void> _createList() async {
-    final result = await showListNameSheet(
+    final result = await showNameSheet(
       context,
+      label: 'List Name',
       title: 'New List',
       confirmLabel: 'Create',
     );
@@ -56,8 +57,9 @@ class _MySongsListScreenState extends State<MySongsListScreen> {
       return;
     }
 
-    final result = await showListNameSheet(
+    final result = await showNameSheet(
       context,
+      label: 'List Name',
       title: 'Rename List',
       confirmLabel: 'Rename',
       initialValue: list.name,
