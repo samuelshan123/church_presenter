@@ -177,7 +177,11 @@ class CastService extends ChangeNotifier {
   /// instead of queueing stale frames.
   void _queuePayload(Map<String, dynamic> payload) {
     if (!isConnected) return;
-    _pendingPayload = payload;
+    // A burst is sent once. Don't lose it to a newer payload that hasn't one.
+    final waitingBurst = _pendingPayload?['burst'];
+    _pendingPayload = payload['burst'] == null && waitingBurst != null
+        ? {...payload, 'burst': waitingBurst}
+        : payload;
     if (!_sending) _drain();
   }
 
@@ -209,12 +213,16 @@ class CastService extends ChangeNotifier {
       );
     }
 
-    final background = state['background'];
-    if (background is Map && background['imagePath'] is String) {
-      background['imageAsset'] = await _ensureAsset(
-        background['imagePath'] as String,
-      );
+    if (state['type'] == 'celebration' && metadata is Map) {
+      if (metadata['photoPath'] is String) {
+        metadata['photoAsset'] = await _ensureAsset(
+          metadata['photoPath'] as String,
+        );
+      }
+      await _addBackgroundAsset(metadata['background']);
     }
+
+    await _addBackgroundAsset(state['background']);
 
     final overlay = state['overlay'];
     if (overlay is Map && overlay['images'] is List) {
@@ -229,6 +237,14 @@ class CastService extends ChangeNotifier {
     }
 
     await _sendJson({'kind': 'state', 'data': state});
+  }
+
+  Future<void> _addBackgroundAsset(Object? background) async {
+    if (background is Map && background['imagePath'] is String) {
+      background['imageAsset'] = await _ensureAsset(
+        background['imagePath'] as String,
+      );
+    }
   }
 
   /// Sends the image at [path] unless the receiver already has it, returning

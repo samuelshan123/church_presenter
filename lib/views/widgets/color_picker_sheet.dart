@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
-/// Lets the user pick a colour. Returns null if they cancel.
+/// Lets the user pick a colour. Returns null if they cancel. Pass false for
+/// [enableAlpha] where a see-through colour makes no sense.
 Future<Color?> showColorPickerSheet(
   BuildContext context, {
   required String title,
   required Color initialColor,
+  bool enableAlpha = true,
+  String confirmLabel = 'Select',
 }) {
   var currentColor = initialColor;
 
@@ -30,6 +33,7 @@ Future<Color?> showColorPickerSheet(
                     child: ColorPicker(
                       pickerColor: initialColor,
                       onColorChanged: (color) => currentColor = color,
+                      enableAlpha: enableAlpha,
                       pickerAreaHeightPercent: 0.8,
                       // The package's landscape layout needs ~640px of width
                       // and overflows a phone (and this sheet) without it.
@@ -53,7 +57,7 @@ Future<Color?> showColorPickerSheet(
                 Expanded(
                   child: FilledButton(
                     onPressed: () => Navigator.pop(context, currentColor),
-                    child: const Text('Select'),
+                    child: Text(confirmLabel),
                   ),
                 ),
               ],

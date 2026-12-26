@@ -15,12 +15,12 @@ fvm flutter pub get                 # install dependencies
 fvm flutter run                     # run on a connected device/simulator
 fvm flutter run -d macos            # run on a specific platform
 fvm flutter analyze                 # static analysis (uses analysis_options.yaml -> flutter_lints)
-fvm flutter test                    # run tests (no test/ directory exists yet)
+fvm flutter test                    # run tests (test/ covers celebrations, presets and shared sheets)
 fvm flutter test test/some_test.dart --plain-name "test name"   # run a single test
 fvm flutter build apk / ios / macos / web   # platform builds
 ```
 
-There is no CI config and no test suite currently in the repo — verify changes by running the app rather than relying on `flutter test`.
+There is no CI for the app, and `test/` covers only celebrations, background presets and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
 
 ## Architecture
 
@@ -31,9 +31,10 @@ There is no CI config and no test suite currently in the repo — verify changes
 ### Broadcast/presenter system (the core feature)
 
 - `ServerService` (`lib/services/server_service.dart`) runs a `shelf`-based HTTP server on port 8901 with a `/api/ws` WebSocket endpoint. Any number of display clients can connect. It also serves `GET /` (the display page), `/api/background`, and `/api/image/<path>` (arbitrary local file paths read off disk and streamed to displays).
-- Controller screens call `serverService.sendMessage(content, messageType, metadata)` to broadcast. `messageType` is one of `'text'`, `'image'`, or `'bible'`; `metadata` carries type-specific fields (e.g. `imagePath`, `book`).
-- Every broadcast payload has the same shape — `config` (presenter colors/font/size), `background`, `imageConfig`, `type`, `content`, `metadata`, `overlay` — so the display client is fully stateless and just re-renders whatever it receives, including on initial connect. `ServerService` caches the last-sent values and replays them to any client that connects or reconnects mid-service.
+- Controller screens call `serverService.sendMessage(content, messageType, metadata)` to broadcast. `messageType` is one of `'text'`, `'image'`, `'bible'`, or `'celebration'`; `metadata` carries type-specific fields (e.g. `imagePath`, `book`).
+- Every broadcast payload has the same shape — `config` (presenter colors/font/size), `background`, `imageConfig`, `type`, `content`, `metadata`, `overlay`, `burst` — so the display client is fully stateless and just re-renders whatever it receives, including on initial connect. `ServerService` caches the last-sent values and replays them to any client that connects or reconnects mid-service.
 - `overlay` is the canvas layer and is tracked *separately* from `type`/`content`: drawing over a verse must not clobber the verse underneath. `sendOverlay()` deliberately skips `notifyListeners()` and logging because it fires at ~30Hz while a stroke is in progress.
+- `burst` (`{id, kind}`, usually null) fires a one-off effect such as confetti over whatever is showing. `sendBurst()` sends it once and never caches it, so a display that reconnects doesn't replay it; displays ignore an `id` they have already fired.
 - `assets/presenter/web/index.html` is the reference display client: a static HTML/JS page served at `/` by the same shelf server and also usable standalone in any browser pointed at the controller's LAN IP. When changing the WebSocket message contract, update both `ServerService` (producer) and `index.html` (consumer) together — plus `lib/views/features/presenter/screens/presenter_screen.dart` and `present_image_screen.dart`, the in-app Flutter equivalents of the same renderer.
 - The server binds `anyIPv4`, so it is reachable on every interface — but most of those addresses are useless to the congregation's display. `_ipScore`/`_rankIps` rank interfaces so a real LAN adapter on a private range sorts first, and VPN tunnels, Tailscale's CGNAT range, VM bridges, AirDrop, and cellular sort last. Nothing is dropped; the UI surfaces the top pick and hides the rest. Fixing "the URL doesn't work" bugs usually means adjusting these prefix lists, not the server itself.
 - `WakelockPlus` is enabled while the server runs so the controlling device's screen doesn't sleep mid-service.
@@ -43,6 +44,18 @@ There is no CI config and no test suite currently in the repo — verify changes
 - **Second screen (HDMI / USB-C / AirPlay):** native code puts the display page full-screen on an attached screen instead of mirroring the controller — `ios/Runner/ExternalDisplay.swift` (external-display scene roles in `Info.plist`) and `android/.../ExternalDisplayController.kt` (an Android `Presentation`). Each loads `http://127.0.0.1:8901/`, shows a waiting page until the server is up, and `ExternalDisplayService` starts the server when a screen connects.
 - **Google Cast (Chromecast / Google TV):** `CastService` (`lib/services/cast_service.dart`, `flutter_chrome_cast`, Android/iOS only). The receiver is `index.html?mode=cast`, hosted on GitHub Pages by `.github/workflows/cast-receiver.yml`. That HTTPS page may not open the controller's plain-HTTP WebSocket or `/api/image` URLs, so `CastService` subscribes to `ServerService.addPayloadListener` and relays each payload over the Cast namespace instead: `state` (the normal payload, image paths swapped for asset ids), `asset` (images downscaled to 1920px, base64, sent once per session), and `part` (any message over the ~64KB Cast limit, split). The receiver sends `ready` when it (re)loads, which makes the sender resend everything. Settings live in `lib/config/cast_config.dart`; the Cast button stays hidden until `kCastReceiverAppId` is set. The message contract therefore has *two* transports — keep `renderPayload()` in `index.html` transport-agnostic.
 - **iOS Cast SDK pin:** `flutter_chrome_cast` 1.5.x declares iOS 15, but SwiftPM resolves `SRGSSR/google-cast-sdk` to the newest release, and 4.8.6+ requires iOS 16. `Package.resolved` (both copies under `ios/`) pins 4.8.4, the last iOS 15 release — don't let Xcode "update to latest" there unless the iOS minimum is raised to 16.
+
+### Celebrations and background presets
+
+`CelebrationService` (`lib/services/celebration_service.dart`) holds one editable slide per occasion (birthday, Christmas, …), saved in SharedPreferences. Editing never touches displays; `present()` sends the slide (starting the server if needed) and `stop()` restores whatever it covered.
+
+- "My slides" are copies saved under a name (`saveAs()`). Edits to them are kept as they are made, so the editor shows Save only for an occasion and then moves on to the copy. Each is a `CelebrationOccasion` with its own id, so presenting and editing work the same for both.
+- `lib/models/background_preset.dart` lists the ready-made backgrounds: **scenes** (SVGs in `assets/presenter/web/scenes/`, 1280×720, drawn by both the web page and `flutter_svg`) and **colours** (gradients). `BackgroundService.setPreset()` puts one behind songs and verses; celebration slides carry their own in `metadata.background`. Colours the user saves are `BackgroundPreset.custom()`, listed by `BackgroundService.customPresets` and offered in both places; the id holds the colour (`custom-1e3a8a`), so no lookup is needed. To add a scene, add the SVG (`[a-z]+.svg`, no outside links) and an entry in `kScenePresets`.
+- Presets carry their own text area, text colours and effect palette. `CelebrationSlide.toMetadata()` resolves all of it, so the display page needs no copy of the presets.
+- Effects are drawn twice: `assets/presenter/web/celebration.js` for displays and `lib/views/features/celebrations/utils/effect_system.dart` for the in-app preview. Change both together. The JS avoids recent syntax because it also runs in old Android WebViews and on Chromecast.
+- `metadata.playId` changes on every `present()`; displays play the text entrance once per id, not on each re-broadcast.
+- Ready-made slide words follow the Bible language; once the user types, `updateText()` writes the same words for every language, so there is no language switch on these screens.
+- Names start empty for birthdays, anniversaries and baptisms on purpose, so a sample name can't reach the congregation.
 
 ### Canvas overlay
 
@@ -93,4 +106,5 @@ There are two translations: Tamil (`assets/bible/<BookName>.json`) and English K
 ### UI conventions
 
 - Theming is centralised in `main.dart`: Material 3, a `deepPurple` seeded `ColorScheme`, and Poppins via `google_fonts`. In particular `_buildInputDecorationTheme` styles every input — don't set per-field `border`/`filled`/`fillColor` on a `TextField`, or it will drift from the rest of the app.
+- Never use `AlertDialog`/`showDialog`: every question or picker is a bottom sheet. Reuse `confirmAction()` (`confirm_sheet.dart`), `showNameSheet()`, `showColorPickerSheet()` and `ListSheet` in `lib/views/widgets/`.
 - Icons come from the `hugeicons` package rather than Material icons.

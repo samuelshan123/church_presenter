@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../../models/background_preset.dart';
 import '../../../../services/image_compression_service.dart';
 import '../utils/selection_decoration.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -89,14 +90,7 @@ class _BibleVerseImageEditorScreenState
 
   bool _isSharing = false;
 
-  static const List<_BackgroundTemplate> _templates = [
-    _BackgroundTemplate(colors: [Color(0xFFFFC857), Color(0xFFE9724C)]),
-    _BackgroundTemplate(colors: [Color(0xFF0F4C75), Color(0xFF3282B8)]),
-    _BackgroundTemplate(colors: [Color(0xFF1B4332), Color(0xFF2D6A4F)]),
-    _BackgroundTemplate(colors: [Color(0xFF7F1D1D), Color(0xFFBE123C)]),
-    _BackgroundTemplate(colors: [Color(0xFF111827), Color(0xFF312E81)]),
-    _BackgroundTemplate(colors: [Color(0xFFE9C46A), Color(0xFFF4A261)]),
-  ];
+  static const List<BackgroundPreset> _templates = kColourPresets;
 
   static const List<Color> _textColorPresets = [
     Colors.white,
@@ -808,10 +802,4 @@ class _SelectionFrame extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BackgroundTemplate {
-  final List<Color> colors;
-
-  const _BackgroundTemplate({required this.colors});
 }

@@ -9,6 +9,7 @@ import '../widgets/grid_card_widget.dart';
 import 'backgrounds/screens/background_screen.dart';
 import 'bible/screens/bible_index_screen.dart';
 import 'canvas/screens/canvas_screen.dart';
+import 'celebrations/screens/celebrations_screen.dart';
 import 'present-image/screens/present_image_screen.dart';
 import 'presenter/screens/presenter_screen.dart';
 import 'settings_screen.dart';
@@ -82,6 +83,13 @@ class _HomeScreenState extends State<HomeScreen> {
         title: 'Canvas',
         color: Colors.pink,
         destinationBuilder: (_) => CanvasScreen(serverService: serverService),
+      ),
+      _HomeAction(
+        icon: HugeIcons.strokeRoundedParty,
+        title: 'Celebrations',
+        color: Colors.deepOrange,
+        destinationBuilder: (_) =>
+            CelebrationsScreen(serverService: serverService),
       ),
       _HomeAction(
         icon: HugeIcons.strokeRoundedImage02,

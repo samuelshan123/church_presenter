@@ -89,6 +89,102 @@
       object-fit: none;
     }
 
+    /* Softens a drawn or photo background so words on top stay readable. */
+    #background-scrim {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: none;
+    }
+
+    /* Confetti and other effects. Behind the words, but in front of a
+       presented image, which would otherwise hide them. */
+    #effects-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    #effects-canvas.over-image {
+      z-index: 2;
+    }
+
+    /* Celebration slides. Sizes and positions are set by celebration.js. */
+    #celebration {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: none;
+      font-family: "Baloo Thambi 2", system-ui;
+    }
+
+    #celebration-area {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #celebration-area.left {
+      justify-content: flex-start;
+      text-align: left;
+    }
+
+    #celebration-box {
+      display: flex;
+      align-items: center;
+      max-width: 100%;
+      transform-origin: center center;
+    }
+
+    #celebration-area.left #celebration-box {
+      transform-origin: left center;
+    }
+
+    #celebration-photo {
+      flex: none;
+      box-sizing: border-box;
+      object-fit: cover;
+      border: 0 solid #fff;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    #celebration-words {
+      min-width: 0;
+    }
+
+    #celebration-heading,
+    #celebration-name {
+      font-weight: 800;
+      line-height: 1.1;
+      text-wrap: balance;
+    }
+
+    /* The gaps leave room for the tails of Tamil letters. */
+    #celebration-name {
+      margin-top: 0.14em;
+    }
+
+    #celebration-message {
+      margin-top: 0.5em;
+      font-weight: 500;
+      line-height: 1.32;
+      white-space: pre-line;
+      text-wrap: balance;
+    }
+
     /* Drawable overlay. Sits above the text and content-image layers and never
        receives input — the display is a passive renderer. */
     #overlay-canvas {
@@ -154,16 +250,32 @@
 
 <body>
   <img id="background-image" alt="Background">
+  <div id="background-scrim"></div>
   <img id="content-image" alt="Content Image">
+  <canvas id="effects-canvas"></canvas>
 
   <div id="text-container">
     <div id="book"></div>
     <div id="content"></div>
   </div>
 
+  <div id="celebration">
+    <div id="celebration-area">
+      <div id="celebration-box">
+        <img id="celebration-photo" alt="">
+        <div id="celebration-words">
+          <div id="celebration-heading"></div>
+          <div id="celebration-name"></div>
+          <div id="celebration-message"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <canvas id="overlay-canvas"></canvas>
 
   <script src="https://cdn.jsdelivr.net/npm/textfit@2.4.0/textFit.min.js"></script>
+  <script src="celebration.js"></script>
 
   <script>
     let socket;
@@ -189,9 +301,17 @@
     const castParts = new Map();    /* split message id -> pieces */
     let lastCastState = null;
 
+    /* The last payload rendered, and the last burst fired. */
+    let latestPayload = null;
+    let latestBurstId = null;
+
+    function localImageUrl(path, asset) {
+      if (CAST_MODE) return castAssets.get(asset) || '';
+      return path ? `/api/image/${encodeURIComponent(path)}` : '';
+    }
+
     function contentImageUrl(metadata) {
-      if (CAST_MODE) return castAssets.get(metadata.imageAsset) || '';
-      return `/api/image/${encodeURIComponent(metadata.imagePath)}`;
+      return localImageUrl(metadata.imagePath, metadata.imageAsset);
     }
 
     function backgroundImageUrl(background) {
@@ -388,7 +508,7 @@
     }
 
     function applyTextFit(type, config) {
-      if (type === "image") return;
+      if (type === "image" || type === "celebration") return;
 
       const contentEl = document.getElementById("content");
       const bookEl = document.getElementById("book");
@@ -467,10 +587,69 @@
       });
     }
 
+    /* Fires the confetti (or other effect) a payload carries, once. True when
+       that is all the payload is for: rendering the slide under it again
+       would make the words flicker. */
+    function fireBurst(data) {
+      if (!data.burst || data.burst.id === latestBurstId) return false;
+      latestBurstId = data.burst.id;
+      Celebration.fire(data.burst.kind);
+      return latestPayload !== null &&
+        JSON.stringify({ ...data, burst: null }) === JSON.stringify({ ...latestPayload, burst: null });
+    }
+
+    /* The background is a drawn scene, a gradient, a photo or nothing. */
+    function showBackground(background, config, celebrating) {
+      const body = document.body;
+      const bgImage = document.getElementById("background-image");
+      const scrim = document.getElementById("background-scrim");
+      const preset = background.preset;
+
+      let url = '';
+      if (preset) {
+        url = preset.scene || '';
+      } else if (background.imagePath) {
+        url = celebrating
+          ? localImageUrl(background.imagePath, background.imageAsset)
+          : backgroundImageUrl(background);
+      }
+
+      if (url) {
+        if (bgImage.getAttribute('src') !== url) bgImage.src = url;
+        bgImage.style.display = 'block';
+        bgImage.classList.remove('fullscreen', 'portrait', 'landscape');
+        bgImage.classList.add((!preset && background.displayType) || 'fullscreen');
+      } else {
+        bgImage.style.display = 'none';
+        bgImage.src = '';
+      }
+
+      if (preset) {
+        body.style.background = preset.css;
+      } else if (config.bg && config.bg !== "default") {
+        body.style.background = config.bg;
+      } else {
+        body.style.background = "radial-gradient(circle, rgb(34, 34, 34), black)";
+      }
+
+      /* Celebration words avoid the drawing, but lyrics and verses run right
+         across it. A celebration's own photo could be any colour. */
+      let veil = '';
+      if (celebrating) {
+        if (!preset && url) veil = 'rgba(0, 0, 0, 0.42)';
+      } else if (preset && preset.scene) {
+        veil = preset.light ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.45)';
+      }
+      scrim.style.background = veil;
+      scrim.style.display = veil ? 'block' : 'none';
+    }
+
     /* Renders one display payload. Every message carries the full state
        (config, background, content, overlay), so this needs no history and is
        shared by both transports: the WebSocket below and Google Cast. */
     function renderPayload(data) {
+      if (fireBurst(data)) return;
+      latestPayload = data;
 
       let type = data.type;
       let config = data.config || {};
@@ -482,9 +661,9 @@
       if (!msg) msg = "";
 
       const body = document.body;
+      const celebrating = type === 'celebration';
       const contentEl = document.getElementById("content");
       const bookEl = document.getElementById("book");
-      const bgImage = document.getElementById("background-image");
       const contentImage = document.getElementById("content-image");
       const textContainer = document.getElementById("text-container");
 
@@ -511,42 +690,26 @@
         contentImage.style.transform = `translate(-50%, -50%) scale(${zoomLevel})`;
       } else {
         contentImage.style.display = 'none';
-        textContainer.style.display = 'flex';
+        textContainer.style.display = celebrating ? 'none' : 'flex';
       }
+      document.getElementById('effects-canvas')
+        .classList.toggle('over-image', type === 'image');
 
-      if (background.imagePath) {
-        const backgroundUrl = backgroundImageUrl(background);
-        if (CAST_MODE) {
-          if (bgImage.getAttribute('src') !== backgroundUrl) bgImage.src = backgroundUrl;
-        } else {
-          bgImage.src = backgroundUrl;
-        }
-        bgImage.style.display = 'block';
-
-        bgImage.classList.remove('fullscreen', 'portrait', 'landscape');
-
-        if (background.displayType) {
-          bgImage.classList.add(background.displayType);
-        } else {
-          bgImage.classList.add('fullscreen');
-        }
-      } else {
-        bgImage.style.display = 'none';
-        bgImage.src = '';
-      }
-
-      if (config.bg && config.bg !== "default") {
-        body.style.background = config.bg;
-      } else {
-        body.style.background = "radial-gradient(circle, rgb(34, 34, 34), black)";
-      }
+      if (celebrating) background = metadata.background || {};
+      showBackground(background, config, celebrating);
+      Celebration.show(
+        celebrating ? metadata : null,
+        celebrating ? localImageUrl(metadata.photoPath, metadata.photoAsset) : ''
+      );
+      if (celebrating) msg = "";   /* celebration.js shows the words */
 
       if (config.fg && config.fg !== "default") {
         contentEl.style.color = config.fg;
         bookEl.style.color = config.fg;
       } else {
-        contentEl.style.color = "#fff";
-        bookEl.style.color = "#fff";
+        const ink = background.preset ? background.preset.ink : "#fff";
+        contentEl.style.color = ink;
+        bookEl.style.color = ink;
       }
 
       if (config.fontSize && config.fontSize !== "default") {

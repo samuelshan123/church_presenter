@@ -32,6 +32,7 @@ dependencies:
   share_plus: ^13.1.0
   package_info_plus: ^10.2.0
   flutter_image_compress: ^2.5.1
+  flutter_svg: ^2.3.0
   hugeicons: ^1.2.0 # strokeRoundedCast (Cast button) needs 1.2.0+
   flutter_chrome_cast: ^1.5.0
 
@@ -74,6 +75,8 @@ flutter:
   uses-material-design: true
   assets:
   - assets/presenter/web/index.html
+  - assets/presenter/web/celebration.js
+  - assets/presenter/web/scenes/
   - assets/bible/
   # English (KJV) — same per-book layout as the Tamil files above.
   - assets/bible/en/

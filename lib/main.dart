@@ -9,6 +9,7 @@ import 'services/presenter_config_service.dart';
 import 'services/background_service.dart';
 import 'services/bible_language_service.dart';
 import 'services/cast_service.dart';
+import 'services/celebration_service.dart';
 import 'services/external_display_service.dart';
 import 'services/image_service.dart';
 import 'views/features/home_screen.dart';
@@ -23,6 +24,10 @@ final ServerService globalServerService = ServerService(
   presenterConfig: globalPresenterConfig,
   backgroundService: globalBackgroundService,
   imageService: globalImageService,
+);
+final CelebrationService globalCelebrationService = CelebrationService(
+  serverService: globalServerService,
+  languageService: globalBibleLanguage,
 );
 final ExternalDisplayService globalExternalDisplay = ExternalDisplayService(
   serverService: globalServerService,
@@ -185,6 +190,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: globalImageService),
         ChangeNotifierProvider.value(value: globalSongSyncController),
         ChangeNotifierProvider.value(value: globalBibleLanguage),
+        ChangeNotifierProvider.value(value: globalCelebrationService),
         ChangeNotifierProvider.value(value: globalExternalDisplay),
         ChangeNotifierProvider.value(value: globalCastService),
       ],

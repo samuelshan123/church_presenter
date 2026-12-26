@@ -12,6 +12,13 @@ import 'presenter_config_service.dart';
 import 'background_service.dart';
 import 'image_service.dart';
 
+/// What displays are showing, apart from the drawing on top.
+typedef PresentedSlide = ({
+  String content,
+  String type,
+  Map<dynamic, dynamic>? metadata,
+});
+
 class ServerService extends ChangeNotifier {
   final PresenterConfigService presenterConfig;
   final BackgroundService backgroundService;
@@ -46,6 +53,11 @@ class ServerService extends ChangeNotifier {
   bool get isRunning => _isRunning;
   String? get deviceIp => _deviceIp;
   String? get currentMessage => _currentMessage;
+  PresentedSlide get currentSlide => (
+    content: _currentMessage ?? '',
+    type: _currentMessageType,
+    metadata: _currentMetadata,
+  );
   String get serverUrl => 'http://$_deviceIp:$port';
   List<String> get serverUrls =>
       _deviceIps.map((e) => 'http://${e.$2}:$port').toList();
@@ -86,6 +98,7 @@ class ServerService extends ChangeNotifier {
     required String content,
     required Map<dynamic, dynamic>? metadata,
     required Map<String, dynamic>? overlay,
+    Map<String, dynamic>? burst,
   }) => {
     'config': presenterConfig.getConfig(),
     'background': backgroundService.getBackgroundConfig(),
@@ -94,6 +107,7 @@ class ServerService extends ChangeNotifier {
     'content': content,
     'metadata': metadata,
     'overlay': overlay,
+    'burst': burst,
   };
 
   void _notifyPayloadListeners(Map<String, dynamic> payload) {
@@ -162,6 +176,19 @@ class ServerService extends ChangeNotifier {
       }
     });
 
+    // Files index.html loads: the celebration code and the background scenes.
+    // Paths are relative there, so the hosted Cast receiver finds them too.
+    router.get(
+      '/celebration.js',
+      (Request request) =>
+          _serveWebAsset('celebration.js', 'application/javascript'),
+    );
+    router.get(
+      r'/scenes/<name|[a-z]+\.svg>',
+      (Request request, String name) =>
+          _serveWebAsset('scenes/$name', 'image/svg+xml'),
+    );
+
     // Serve background image
     router.get('/api/background', (Request request) async {
       try {
@@ -210,6 +237,18 @@ class ServerService extends ChangeNotifier {
     });
 
     return router;
+  }
+
+  Future<Response> _serveWebAsset(String name, String contentType) async {
+    try {
+      final text = await rootBundle.loadString('assets/presenter/web/$name');
+      return Response.ok(
+        text,
+        headers: {'Content-Type': contentType, 'Cache-Control': 'no-cache'},
+      );
+    } catch (e) {
+      return Response.notFound('Not Found');
+    }
   }
 
   /// Start Server
@@ -308,6 +347,21 @@ class ServerService extends ChangeNotifier {
     }
   }
 
+  /// Fires a one-off effect (confetti, fireworks, ...) over whatever displays
+  /// are showing. It is not kept, so a display that connects later doesn't
+  /// replay it. [kind] is a `SlideEffect` name.
+  void sendBurst(String kind) {
+    _send(
+      _buildPayload(
+        type: _currentMessageType,
+        content: _currentMessage ?? '',
+        metadata: _currentMetadata,
+        overlay: _currentOverlay,
+        burst: {'id': DateTime.now().microsecondsSinceEpoch, 'kind': kind},
+      ),
+    );
+  }
+
   void _broadcast(
     String message,
     String messageType,
@@ -319,6 +373,14 @@ class ServerService extends ChangeNotifier {
       metadata: metadata,
       overlay: _currentOverlay,
     );
+    _send(payload);
+
+    notifyListeners();
+    print('📤 Broadcast to ${_connectedClients.length} clients: $message');
+  }
+
+  /// Sends one payload to every display, however it is connected.
+  void _send(Map<String, dynamic> payload) {
     _notifyPayloadListeners(payload);
     final data = jsonEncode(payload);
 
@@ -330,9 +392,6 @@ class ServerService extends ChangeNotifier {
         _connectedClients.remove(client);
       }
     }
-
-    notifyListeners();
-    print('📤 Broadcast to ${_connectedClients.length} clients: $message');
   }
 
   /// Interface name prefixes that are real physical LAN adapters. Devices on
