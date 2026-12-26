@@ -12,7 +12,7 @@
 library;
 
 /// Application ID from the Cast Developer Console, e.g. `'A1B2C3D4'`.
-const String kCastReceiverAppId = '';
+const String kCastReceiverAppId = 'C1A63D49';
 
 /// Where the receiver page is hosted (GitHub Pages, published by
 /// `.github/workflows/cast-receiver.yml`). Register exactly this URL in the
