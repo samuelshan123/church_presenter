@@ -104,6 +104,10 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
     final parsed = parseSongSections(content);
     setState(() {
       _displaySections = stripEnglishOnlyLinesIfTamil(parsed, content);
+      // Editing the lyrics can remove the section that is selected.
+      if ((selectedSectionIndex ?? 0) >= _displaySections.length) {
+        selectedSectionIndex = null;
+      }
     });
   }
 

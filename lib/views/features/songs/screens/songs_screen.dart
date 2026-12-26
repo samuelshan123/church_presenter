@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../main.dart';
 import 'browse_songs_screen.dart';
 import 'my_songs_list_screen.dart';
 import 'song_sync_screen.dart';
@@ -58,7 +59,8 @@ class SongsScreen extends StatelessWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const WebSearchScreen(),
+                  builder: (context) =>
+                      WebSearchScreen(serverService: globalServerService),
                 ),
               );
             },
