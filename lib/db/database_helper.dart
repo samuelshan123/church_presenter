@@ -266,6 +266,18 @@ class DatabaseHelper {
     return result.map((json) => Song.fromMap(json)).toList();
   }
 
+  /// Songs per list id. Joins `songs` because deleting a song leaves its
+  /// `list_songs` rows behind.
+  Future<Map<int, int>> getSongCountsByList() async {
+    final db = await database;
+    final result = await db.rawQuery('''
+      SELECT list_songs.listId, COUNT(*) AS cnt FROM list_songs
+      INNER JOIN songs ON songs.id = list_songs.songId
+      GROUP BY list_songs.listId
+    ''');
+    return {for (final r in result) r['listId'] as int: r['cnt'] as int};
+  }
+
   Future<bool> isSongInList(int listId, int songId) async {
     final db = await database;
     final result = await db.query(

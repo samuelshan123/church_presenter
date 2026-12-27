@@ -13,7 +13,7 @@ import 'celebrations/screens/celebrations_screen.dart';
 import 'present-image/screens/present_image_screen.dart';
 import 'presenter/screens/presenter_screen.dart';
 import 'settings_screen.dart';
-import 'songs/screens/songs_screen.dart';
+import 'songs/screens/browse_songs_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../widgets/app_icon.dart';
 
@@ -62,7 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: HugeIcons.strokeRoundedMusicNote01,
         title: 'Songs',
         color: Colors.purple,
-        destinationBuilder: (_) => const SongsScreen(),
+        destinationBuilder: (_) => const BrowseSongsScreen(),
       ),
       _HomeAction(
         icon: HugeIcons.strokeRoundedBookOpenText,

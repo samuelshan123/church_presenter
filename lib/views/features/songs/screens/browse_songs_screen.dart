@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../../../db/database_helper.dart';
 import '../../../../db/models/song.dart';
+import '../../../../db/models/song_list.dart';
 import '../../../../main.dart';
+import '../widgets/songs_side_bar.dart';
+import 'my_songs_list_screen.dart';
 import 'song_sync_screen.dart';
+import 'view_list_songs_screen.dart';
 import 'view_song_screen.dart';
+import 'web/web_search_screen.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
 import '../../../widgets/message_view.dart';
+import '../../../widgets/name_sheet.dart';
 import '../../../widgets/search_input_decoration.dart';
 
 // ---------------------------------------------------------------------------
@@ -49,66 +55,168 @@ const List<String> _kTamilAlphabet = [
 // BrowseSongsScreen — Tamil alphabet grid index
 // ---------------------------------------------------------------------------
 
-/// Top-level entry for the synced Tamil song library.
-/// Displays a responsive grid of Tamil letters; tapping one opens [SongsByLetterScreen].
-class BrowseSongsScreen extends StatelessWidget {
+/// Opened by the Songs tile: a responsive grid of Tamil letters for the synced
+/// song library; tapping one opens [SongsByLetterScreen]. Lists, web search and
+/// sync are in [SongsSideBar].
+class BrowseSongsScreen extends StatefulWidget {
   const BrowseSongsScreen({super.key});
 
   @override
+  State<BrowseSongsScreen> createState() => _BrowseSongsScreenState();
+}
+
+class _BrowseSongsScreenState extends State<BrowseSongsScreen> {
+  final DatabaseHelper _db = DatabaseHelper.instance;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey();
+
+  int _songCount = 0;
+  List<SongList> _lists = [];
+  Map<int, int> _listCounts = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSideBar();
+  }
+
+  Future<void> _loadSideBar() async {
+    final (songCount, lists, listCounts) = await (
+      _db.getSyncedSongCount(),
+      _db.readAllSongLists(),
+      _db.getSongCountsByList(),
+    ).wait;
+    if (!mounted) return;
+    setState(() {
+      _songCount = songCount;
+      _lists = lists;
+      _listCounts = listCounts;
+    });
+  }
+
+  void _closeSideBar() => _scaffoldKey.currentState?.closeEndDrawer();
+
+  /// Opens a page over the letters. Any of them can change the lists or the
+  /// song count, so the side bar is reloaded afterwards.
+  Future<void> _open(Widget page) async {
+    _closeSideBar();
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    if (mounted) await _loadSideBar();
+  }
+
+  Future<void> _createList() async {
+    final name = await showNameSheet(
+      context,
+      label: 'List Name',
+      title: 'New List',
+      confirmLabel: 'Create',
+    );
+    if (name == null || name.trim().isEmpty) return;
+    await _db.createSongList(SongList(name: name.trim()));
+    if (mounted) await _loadSideBar();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    // Tablets and computers have room to keep the side bar open; a phone on its
+    // side is wide enough but too short.
+    final size = MediaQuery.sizeOf(context);
+    final isWide = size.width >= 840 && size.height >= 500;
+    final sideBar = SongsSideBar(
+      songCount: _songCount,
+      lists: _lists,
+      listCounts: _listCounts,
+      onAllSongs: _closeSideBar,
+      onList: (list) => _open(ViewListSongsScreen(songList: list)),
+      onNewList: _createList,
+      onEditLists: () => _open(const MySongsListScreen()),
+      onWebSearch: () =>
+          _open(WebSearchScreen(serverService: globalServerService)),
+      onSync: () => _open(const SongSyncScreen()),
+    );
+    final letters = _LetterGrid(
+      onLetter: (letter) => _open(SongsByLetterScreen(letter: letter)),
+    );
 
     return Scaffold(
+      key: _scaffoldKey,
       appBar: AppBar(
         title: const Text('All Songs'),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: AppIcon(HugeIcons.strokeRoundedRefresh04),
-            tooltip: 'Sync Songs',
-            onPressed: () => Navigator.push(context, SongSyncScreen.route()),
-          ),
+          if (!isWide)
+            IconButton(
+              icon: const AppIcon(HugeIcons.strokeRoundedMenu01),
+              tooltip: 'Lists, web search and sync',
+              onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
+            ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Select a letter to browse Tamil songs',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: GridView.builder(
-                physics: const BouncingScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 110,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.15,
+      endDrawer: isWide ? null : Drawer(child: sideBar),
+      // A sync keeps running after its page is closed, so the count may have
+      // moved on since the last load.
+      onEndDrawerChanged: (isOpen) {
+        if (isOpen) _loadSideBar();
+      },
+      body: isWide
+          ? Row(
+              children: [
+                SizedBox(
+                  width: 300,
+                  child: Material(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    child: sideBar,
+                  ),
                 ),
-                itemCount: _kTamilAlphabet.length,
-                itemBuilder: (context, index) {
-                  final letter = _kTamilAlphabet[index];
-                  return _LetterTile(
-                    letter: letter,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => SongsByLetterScreen(letter: letter),
-                      ),
-                    ),
-                  );
-                },
-              ),
+                Expanded(child: letters),
+              ],
+            )
+          : letters,
+    );
+  }
+}
+
+class _LetterGrid extends StatelessWidget {
+  const _LetterGrid({required this.onLetter});
+  final ValueChanged<String> onLetter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Select a letter to browse Tamil songs',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: GridView.builder(
+              physics: const BouncingScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 110,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.15,
+              ),
+              itemCount: _kTamilAlphabet.length,
+              itemBuilder: (context, index) {
+                final letter = _kTamilAlphabet[index];
+                return _LetterTile(
+                  letter: letter,
+                  onTap: () => onLetter(letter),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
