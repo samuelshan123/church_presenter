@@ -53,6 +53,7 @@ There is no CI for the app, and `test/` covers only the home screen, starting th
 
 - `LiveSlideView` is a small Flutter copy of `renderPayload()` in `index.html`; change both together. Celebrations come from `CelebrationService.liveSlide`, the slide as it was presented rather than as it has been edited since.
 - `QuickSearchService` backs the search box. `parseBibleReference()` and `matchBibleBooks()` (`lib/utils/bible_reference.dart`) read "John 3:16" or "யோவான் 3" in either language; songs match on title, Tanglish title or lyrics. A verse has a Show button, but a song only opens, because it has to be stepped through.
+- Android closes the app when Back is pressed here, and the server goes with it, so while presenting `_onBack()` asks first. The phone's Home button leaves everything running.
 - `sqflite` has no Windows or Linux support, so there is no database on those. `QuickSearchService` treats that as "nothing found", so Bible search and presenting still work.
 - `ServerService` notifies when a display connects as well as when one leaves, which the "Live on 2 screens" label relies on.
 

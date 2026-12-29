@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,7 @@ import '../../services/theme_service.dart';
 import '../../utils/latest_only.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/cast_button.dart';
+import '../widgets/confirm_sheet.dart';
 import '../widgets/message_view.dart';
 import '../widgets/search_input_decoration.dart';
 import '../widgets/start_presenter.dart';
@@ -211,16 +213,36 @@ class _HomeScreenState extends State<HomeScreen> {
     await _quickSearch.remember(found);
   }
 
+  /// Back leaves the search before it leaves the app. On Android, leaving the
+  /// app turns off every screen, so while presenting it asks first.
+  Future<void> _onBack() async {
+    if (_query.isNotEmpty) return _clearSearch();
+    final confirmed = await confirmAction(
+      context,
+      title: 'Stop presenting?',
+      message:
+          'Closing the app turns the screens off. To keep them on, use the '
+          "phone's Home button instead.",
+      confirmLabel: 'Stop and close',
+    );
+    if (!confirmed) return;
+    await widget.serverService.stopServer();
+    await SystemNavigator.pop();
+  }
+
   // ---------------------------------------------------------------- layout
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      // Back leaves the search before it leaves the app.
-      canPop: _query.isEmpty,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _clearSearch();
-      },
+    return ListenableBuilder(
+      listenable: widget.serverService,
+      builder: (context, page) => PopScope(
+        canPop: _query.isEmpty && !widget.serverService.isRunning,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _onBack();
+        },
+        child: page!,
+      ),
       child: Scaffold(
         appBar: _buildAppBar(),
         body: SafeArea(

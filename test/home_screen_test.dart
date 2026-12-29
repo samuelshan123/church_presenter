@@ -12,6 +12,7 @@ import 'package:church_presenter/views/features/home/widgets/live_slide_view.dar
 import 'package:church_presenter/views/features/home_screen.dart';
 import 'package:church_presenter/views/features/presenter/screens/presenter_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -240,6 +241,55 @@ void main() {
     await tester.pump();
     expect(find.byType(HomeTools), findsOneWidget);
     expect(find.text('ஏகமாய்'), findsNothing);
+  });
+
+  testWidgets('Back asks before it closes the app while presenting', (
+    tester,
+  ) async {
+    var closed = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemNavigator.pop') closed++;
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+    }
+
+    await open(tester, size: screens['small phone']!, textScale: 1.3);
+    await tester.tap(find.text('Start'));
+    await tester.pump(const Duration(seconds: 1));
+
+    // Pressing it again only takes the question away.
+    for (final leave in [back, () => tester.tap(find.text('Cancel'))]) {
+      await back();
+      expect(find.text('Stop presenting?'), findsOneWidget);
+      await leave();
+      await settle(tester);
+      expect(find.text('Stop presenting?'), findsNothing);
+      expect(server.isRunning, isTrue);
+      expect(closed, 0);
+    }
+
+    await back();
+    await tester.tap(find.text('Stop and close'));
+    await settle(tester);
+    expect(server.isRunning, isFalse);
+    expect(closed, 1);
+
+    // Nothing to lose now, so it closes right away.
+    await back();
+    expect(find.text('Stop presenting?'), findsNothing);
+    expect(closed, 2);
   });
 
   testWidgets('a verse opens in the Bible, the address opens Presenter', (
