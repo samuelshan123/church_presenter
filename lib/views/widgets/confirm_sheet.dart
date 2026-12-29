@@ -40,7 +40,7 @@ Future<bool> confirmAction(
                         backgroundColor: theme.colorScheme.error,
                         foregroundColor: theme.colorScheme.onError,
                       ),
-                      child: Text(confirmLabel),
+                      child: Text(confirmLabel, textAlign: TextAlign.center),
                     ),
                   ),
                 ],

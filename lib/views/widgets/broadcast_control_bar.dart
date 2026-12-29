@@ -136,8 +136,9 @@ class _BroadcastControlBarState extends State<BroadcastControlBar> {
         FilledButton(
           onPressed: _isStarting ? null : _start,
           style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            minimumSize: const Size(0, 36),
+            visualDensity: VisualDensity.standard,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
           ),
           child: const Text('Start'),
         ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:church_presenter/services/background_service.dart';
 import 'package:church_presenter/services/bible_language_service.dart';
 import 'package:church_presenter/services/cast_service.dart';
@@ -9,6 +11,8 @@ import 'package:church_presenter/views/features/celebrations/widgets/celebration
 import 'package:church_presenter/views/features/home/widgets/home_tools.dart';
 import 'package:church_presenter/views/features/home/widgets/live_bar.dart';
 import 'package:church_presenter/views/features/home/widgets/live_slide_view.dart';
+import 'package:church_presenter/views/features/home/widgets/skeleton.dart';
+import 'package:church_presenter/views/features/home/widgets/verse_tile.dart';
 import 'package:church_presenter/views/features/home_screen.dart';
 import 'package:church_presenter/views/features/presenter/screens/presenter_screen.dart';
 import 'package:flutter/material.dart';
@@ -63,6 +67,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 844),
     double textScale = 1,
+    bool isLoaded = true,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -99,7 +104,7 @@ void main() {
         ),
       ),
     );
-    await settle(tester);
+    if (isLoaded) await settle(tester);
   }
 
   /// The bar's own words, not the ones in its small picture.
@@ -144,6 +149,48 @@ void main() {
       });
     }
   }
+
+  for (final MapEntry(key: name, value: size) in screens.entries) {
+    testWidgets('shapes stand in for what is loading on a $name', (
+      tester,
+    ) async {
+      await open(tester, size: size, textScale: 1.3, isLoaded: false);
+      // The song count and the verses.
+      expect(find.byType(Skeleton, skipOffstage: false), findsNWidgets(2));
+      final row = find.descendant(
+        of: find.byType(SkeletonRows, skipOffstage: false),
+        matching: find.byType(ListTile, skipOffstage: false),
+        skipOffstage: false,
+      );
+      final placeholder = tester.getRect(row.first);
+
+      await settle(tester);
+      expect(find.byType(Skeleton, skipOffstage: false), findsNothing);
+      final verse = find.byType(VerseTile, skipOffstage: false);
+      expect(tester.getRect(verse.first), placeholder);
+
+      final ready = Completer<void>();
+      fakeDatabase(ready: ready.future);
+      await search(tester, 'ekamaai');
+      expect(find.byType(SkeletonRows), findsOneWidget);
+      ready.complete();
+      await settle(tester);
+      expect(find.byType(SkeletonRows), findsNothing);
+      expect(find.text(kFakeSong), findsOneWidget);
+    });
+  }
+
+  testWidgets('the shapes go away when there are no recent verses', (
+    tester,
+  ) async {
+    fakeDatabase(hasHistory: false);
+    await open(tester, isLoaded: false);
+    expect(find.text('Recent verses'), findsOneWidget);
+    await settle(tester);
+    expect(find.text('Recent verses'), findsNothing);
+    expect(find.byType(Skeleton), findsNothing);
+    expect(find.text('5,444 songs'), findsOneWidget);
+  });
 
   testWidgets('a recent verse goes on the displays and off again', (
     tester,
@@ -281,7 +328,7 @@ void main() {
     }
 
     await back();
-    await tester.tap(find.text('Stop and close'));
+    await tester.tap(find.text('Close app'));
     await settle(tester);
     expect(server.isRunning, isFalse);
     expect(closed, 1);

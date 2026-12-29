@@ -6,18 +6,21 @@ import 'package:sqflite/sqflite.dart';
 /// The only synced song in the faked database.
 const String kFakeSong = 'ஏகமாய் துதித்திடுவோம்';
 
-/// Stands in for sqflite, which has no database to offer in tests.
-void fakeDatabase() {
+/// Stands in for sqflite, which has no database to offer in tests. It answers
+/// once [ready] completes, or at once.
+void fakeDatabase({bool hasHistory = true, Future<void>? ready}) {
   databaseFactory = databaseFactorySqflitePlugin;
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(
-        const MethodChannel('com.tekartik.sqflite'),
-        (call) async => _answer(call),
-      );
+      .setMockMethodCallHandler(const MethodChannel('com.tekartik.sqflite'), (
+        call,
+      ) async {
+        await ready;
+        return _answer(call, hasHistory: hasHistory);
+      });
 }
 
 /// Answers by the table each query reads.
-Object? _answer(MethodCall call) {
+Object? _answer(MethodCall call, {required bool hasHistory}) {
   if (call.method == 'getDatabasesPath') return '/tmp';
   if (call.method == 'openDatabase') return {'id': 1};
   if (call.method == 'insert') return 1;
@@ -50,8 +53,10 @@ Object? _answer(MethodCall call) {
     return rows(
       ['bookEnglish', 'bookTamil', 'chapter', 'verseNumber'],
       [
-        ['Psalms', 'சங்கீதம்', 118, 24],
-        ['John', 'யோவான்', 3, 16],
+        if (hasHistory) ...[
+          ['Psalms', 'சங்கீதம்', 118, 24],
+          ['John', 'யோவான்', 3, 16],
+        ],
       ],
     );
   }

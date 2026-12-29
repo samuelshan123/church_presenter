@@ -34,8 +34,9 @@ class VerseTile extends StatelessWidget {
       trailing: FilledButton.tonal(
         onPressed: isLive ? null : onShow,
         style: FilledButton.styleFrom(
-          minimumSize: const Size(68, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          minimumSize: const Size(64, 36),
+          visualDensity: VisualDensity.standard,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           disabledBackgroundColor: colorScheme.primary,
           disabledForegroundColor: colorScheme.onPrimary,
         ),

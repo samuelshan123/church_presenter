@@ -128,8 +128,9 @@ class _LiveBarState extends State<LiveBar> {
                       ? () => _press(label, action)
                       : null,
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    minimumSize: const Size(0, 36),
+                    visualDensity: VisualDensity.standard,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     // Stop looks different, as it takes the place of Clear.
                     backgroundColor: isOn && isClear
                         ? colorScheme.surface

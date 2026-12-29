@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
 import '../../../widgets/app_icon.dart';
+import 'skeleton.dart';
 
 /// The way into each part of the app. Songs and Bible, which every service
 /// uses, are the big ones.
 class HomeTools extends StatelessWidget {
-  /// Null while it is being counted.
+  /// Null if there is no database to count them in.
   final int? songCount;
+  final bool isCounting;
   final VoidCallback onSongs;
   final VoidCallback onBible;
   final VoidCallback onImages;
@@ -18,6 +20,7 @@ class HomeTools extends StatelessWidget {
   const HomeTools({
     super.key,
     required this.songCount,
+    required this.isCounting,
     required this.onSongs,
     required this.onBible,
     required this.onImages,
@@ -45,7 +48,7 @@ class HomeTools extends StatelessWidget {
                 icon: HugeIcons.strokeRoundedMusicNote01,
                 label: 'Songs',
                 detail: switch (count) {
-                  null => '',
+                  null => isCounting ? null : '',
                   0 => 'None synced yet',
                   1 => '1 song',
                   _ =>
@@ -108,7 +111,9 @@ class HomeTools extends StatelessWidget {
 class _BigTile extends StatelessWidget {
   final HugeIconData icon;
   final String label;
-  final String detail;
+
+  /// Null while it is being read.
+  final String? detail;
   final Color background;
   final Color foreground;
   final VoidCallback onTap;
@@ -148,13 +153,25 @@ class _BigTile extends StatelessWidget {
                     color: foreground,
                   ),
                 ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    detail,
-                    style: textTheme.bodySmall?.copyWith(color: foreground),
+                if (detail case final detail?)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      detail,
+                      style: textTheme.bodySmall?.copyWith(color: foreground),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Skeleton(
+                      child: SkeletonBox(
+                        width: 72,
+                        height: 10,
+                        color: foreground.withValues(alpha: 0.25),
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),

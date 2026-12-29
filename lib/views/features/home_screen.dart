@@ -25,6 +25,7 @@ import 'canvas/screens/canvas_screen.dart';
 import 'celebrations/screens/celebrations_screen.dart';
 import 'home/widgets/home_tools.dart';
 import 'home/widgets/live_bar.dart';
+import 'home/widgets/skeleton.dart';
 import 'home/widgets/verse_tile.dart';
 import 'present-image/screens/present_image_screen.dart';
 import 'presenter/screens/presenter_screen.dart';
@@ -65,8 +66,11 @@ class _HomeScreenState extends State<HomeScreen> {
   QuickSearchResults? _results;
 
   String? _versionLabel;
+  bool _isCounting = true;
   int? _songCount;
-  List<FoundVerse> _recentVerses = [];
+
+  /// Null until they have been read.
+  List<FoundVerse>? _recentVerses;
   BibleLanguage? _language;
 
   @override
@@ -101,17 +105,23 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _loadContent() async {
-    final language = _language!;
-    final (verses, songCount) = await (
-      _quickSearch.recentVerses(language),
-      _quickSearch.songCount(),
-    ).wait;
-    if (!mounted || language != _language) return;
+  /// Each is shown as soon as it is there.
+  Future<void> _loadContent() => (_loadSongCount(), _loadVerses()).wait;
+
+  Future<void> _loadSongCount() async {
+    final count = await _quickSearch.songCount();
+    if (!mounted) return;
     setState(() {
-      _recentVerses = verses;
-      _songCount = songCount;
+      _songCount = count;
+      _isCounting = false;
     });
+  }
+
+  Future<void> _loadVerses() async {
+    final language = _language!;
+    final verses = await _quickSearch.recentVerses(language);
+    if (!mounted || language != _language) return;
+    setState(() => _recentVerses = verses);
   }
 
   // ---------------------------------------------------------------- search
@@ -223,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
       message:
           'Closing the app turns the screens off. To keep them on, use the '
           "phone's Home button instead.",
-      confirmLabel: 'Stop and close',
+      confirmLabel: 'Close app',
     );
     if (!confirmed) return;
     await widget.serverService.stopServer();
@@ -331,10 +341,21 @@ class _HomeScreenState extends State<HomeScreen> {
             listenable: widget.serverService,
             builder: (context, _) {
               if (_query.isNotEmpty) return _buildResults();
-              final verses = [
-                if (_recentVerses.isNotEmpty) const _Heading('Recent verses'),
-                for (final verse in _recentVerses) _buildVerse(verse),
-              ];
+              final verses = switch (_recentVerses) {
+                null => const [
+                  _Heading('Recent verses'),
+                  SkeletonRows(
+                    count: 3,
+                    hasSubtitle: true,
+                    trailing: SkeletonBox(width: 64, height: 36),
+                  ),
+                ],
+                [] => const <Widget>[],
+                final recent => [
+                  const _Heading('Recent verses'),
+                  for (final verse in recent) _buildVerse(verse),
+                ],
+              };
               if (!isWide || verses.isEmpty) {
                 return ListView(
                   padding: _listPadding,
@@ -372,6 +393,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final server = widget.serverService;
     return HomeTools(
       songCount: _songCount,
+      isCounting: _isCounting,
       onSongs: () => _open(const BrowseSongsScreen()),
       onBible: () => _open(BibleIndexScreen(serverService: server)),
       onImages: () => _open(PresentImageScreen(serverService: server)),
@@ -391,7 +413,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildResults() {
     final results = _results;
-    if (results == null) return const SizedBox.shrink();
+    if (results == null) {
+      return const SingleChildScrollView(
+        padding: _listPadding,
+        child: SkeletonRows(
+          count: 6,
+          leading: SkeletonBox(width: 24, height: 24),
+        ),
+      );
+    }
     if (results.isEmpty) {
       return MessageView(
         icon: HugeIcons.strokeRoundedSearchRemove,
