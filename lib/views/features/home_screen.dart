@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -12,6 +10,7 @@ import '../../services/presenter_config_service.dart';
 import '../../services/quick_search_service.dart';
 import '../../services/server_service.dart';
 import '../../services/theme_service.dart';
+import '../../utils/latest_only.dart';
 import '../widgets/app_icon.dart';
 import '../widgets/cast_button.dart';
 import '../widgets/message_view.dart';
@@ -50,8 +49,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const Duration _typingPause = Duration(milliseconds: 200);
-
   final BibleService _bibleService = BibleService();
   late final QuickSearchService _quickSearch = QuickSearchService(
     bibleService: _bibleService,
@@ -59,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  Timer? _typingTimer;
+  final LatestOnly _searches = LatestOnly();
   String _query = '';
 
   /// Null until the first search finishes, then kept while the next one runs.
@@ -89,7 +86,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _typingTimer?.cancel();
     _searchController.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -119,23 +115,27 @@ class _HomeScreenState extends State<HomeScreen> {
   // ---------------------------------------------------------------- search
 
   void _onQueryChanged(String query) {
-    setState(() => _query = query.trim());
-    _typingTimer?.cancel();
-    _typingTimer = Timer(_typingPause, _runSearch);
+    final text = query.trim();
+    // Also called for a space, which finds nothing new.
+    if (text == _query) return;
+    setState(() {
+      _query = text;
+      if (text.isEmpty) _results = null;
+    });
+    _runSearch();
   }
 
-  Future<void> _runSearch() async {
-    final query = _query;
+  /// Results are shown even if the user has typed on since: they are closer to
+  /// what is wanted than the ones before them.
+  Future<void> _runSearch() => _searches.run(() async {
     final language = _language!;
-    if (query.isEmpty) return;
-    final results = await _quickSearch.search(query, language);
-    // The user has typed on, or switched language, in the meantime.
-    if (!mounted || query != _query || language != _language) return;
+    if (!mounted || _query.isEmpty) return;
+    final results = await _quickSearch.search(_query, language);
+    if (!mounted || _query.isEmpty || language != _language) return;
     setState(() => _results = results);
-  }
+  });
 
   void _clearSearch() {
-    _typingTimer?.cancel();
     _searchController.clear();
     _searchFocus.unfocus();
     setState(() {
@@ -371,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (results.isEmpty) {
       return MessageView(
         icon: HugeIcons.strokeRoundedSearchRemove,
-        title: 'Nothing found for "$_query"',
+        title: 'Nothing found for "${results.query}"',
         subtitle: _songCount == 0
             ? 'There are no songs on this device yet. Open Songs to sync them.'
             : 'Web Search, inside Songs, can look for more.',
@@ -380,6 +380,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final language = _language!;
     return ListView(
+      // A new search starts at the top.
+      key: ValueKey(results.query),
       padding: _listPadding,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
@@ -398,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 16),
         ],
         if (results.songs.isNotEmpty) ...[
-          const _Heading('Songs'),
+          _Heading(results.songsAreClose ? 'Closest songs' : 'Songs'),
           for (final song in results.songs)
             _ResultTile(
               icon: HugeIcons.strokeRoundedMusicNote01,

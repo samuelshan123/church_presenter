@@ -4,9 +4,9 @@ import '../db/database_helper.dart';
 import '../db/models/bible_book.dart';
 import '../db/models/bible_verse.dart';
 import '../db/models/song.dart';
+import '../db/title_search.dart';
 import '../models/bible_language.dart';
 import '../utils/bible_reference.dart';
-import '../utils/tanglish.dart';
 import 'bible_service.dart';
 
 typedef FoundVerse = ({BibleBook book, BibleVerse verse});
@@ -19,14 +19,21 @@ typedef FoundPlace = ({BibleBook book, int? chapter});
 typedef FoundSong = ({String title, Song? song, String? remoteId});
 
 class QuickSearchResults {
+  /// What was searched for, which the user may have added to since.
+  final String query;
   final List<FoundVerse> verses;
   final List<FoundPlace> places;
   final List<FoundSong> songs;
 
-  const QuickSearchResults({
+  /// Nothing matched, so [songs] are the ones that sound most like it.
+  final bool songsAreClose;
+
+  const QuickSearchResults(
+    this.query, {
     this.verses = const [],
     this.places = const [],
     this.songs = const [],
+    this.songsAreClose = false,
   });
 
   bool get isEmpty => verses.isEmpty && places.isEmpty && songs.isEmpty;
@@ -38,6 +45,7 @@ class QuickSearchService {
     : _bible = bibleService;
 
   static const int _maxBooks = 3;
+  static const int _maxSyncedSongs = 30;
 
   final BibleService _bible;
   final DatabaseHelper _db = DatabaseHelper.instance;
@@ -47,7 +55,7 @@ class QuickSearchService {
     BibleLanguage language,
   ) async {
     final text = query.trim();
-    if (text.isEmpty) return const QuickSearchResults();
+    if (text.isEmpty) return QuickSearchResults(text);
 
     final verses = <FoundVerse>[];
     final places = <FoundPlace>[];
@@ -77,24 +85,38 @@ class QuickSearchService {
       }
     }
 
-    final own =
-        await _read(
-          () => _db.searchSongsByTitle(text, tanglish: tanglishQuery(text)),
-        ) ??
-        [];
-    final synced = await _read(() => _db.searchSyncedSongTitles(text)) ?? [];
-    // Adding a synced song to a list makes a copy among the user's own songs.
-    final ownTitles = {for (final song in own) song.title};
+    var songs = await _findSongs(TitleSearch(text));
+    var songsAreClose = false;
+    if (songs.isEmpty && verses.isEmpty && places.isEmpty) {
+      if (TitleSearch.close(text) case final close?) {
+        songs = await _findSongs(close);
+        songsAreClose = songs.isNotEmpty;
+      }
+    }
     return QuickSearchResults(
+      text,
       verses: verses,
       places: places,
-      songs: [
-        for (final song in own) (title: song.title, song: song, remoteId: null),
-        for (final song in synced)
-          if (!ownTitles.contains(song.title))
-            (title: song.title, song: null, remoteId: song.remoteId),
-      ],
+      songs: songs,
+      songsAreClose: songsAreClose,
     );
+  }
+
+  Future<List<FoundSong>> _findSongs(TitleSearch search) async {
+    final own = await _read(() => _db.searchSongs(search)) ?? [];
+    final synced =
+        await _read(
+          () => _db.searchSyncedSongTitles(search, limit: _maxSyncedSongs),
+        ) ??
+        [];
+    // Adding a synced song to a list makes a copy among the user's own songs.
+    final ownTitles = {for (final song in own) song.title};
+    return [
+      for (final song in own) (title: song.title, song: song, remoteId: null),
+      for (final song in synced)
+        if (!ownTitles.contains(song.title))
+          (title: song.title, song: null, remoteId: song.remoteId),
+    ];
   }
 
   /// The song with its lyrics, ready to open.

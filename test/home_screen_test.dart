@@ -117,7 +117,6 @@ void main() {
 
   Future<void> search(WidgetTester tester, String query) async {
     await tester.enterText(find.byType(TextField), query);
-    await tester.pump(const Duration(milliseconds: 250));
     await settle(tester);
   }
 

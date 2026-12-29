@@ -97,12 +97,14 @@ Tamil Christian song lyrics are pulled from a static CDN (`SongSyncService`, `li
 
 ### Tanglish search
 
-The CDN has Tamil titles only, so `tanglishKey()` (`lib/utils/tanglish.dart`) makes a simplified sound spelling for both the title and what the user types: "kanneer", "kannir" and கண்ணீர் all give "kanir". It is only for matching, never for showing.
+The CDN has Tamil titles only, so `tanglishSounds()` (`lib/utils/tanglish.dart`) makes a simplified sound spelling for both the title and what the user types: "kanneer", "kannir" and கண்ணீர் all give "kanir". It is only for matching, never for showing.
 
-- The key of every title is saved in the `tanglish` column of `songs` and `sync_song_detail`. `toMap()` in both models fills it in, so any new way of saving a song must go through it.
-- When the letters or rules change, raise `kTanglishVersion`: `DatabaseHelper` then makes all the saved keys again the next time the app opens. No schema change is needed.
-- Prefer rules that add a letter to ones that drop it: half a word has to match while it is being typed. Add the spelling that prompted a rule to `test/tanglish_test.dart`.
-- `tanglishQuery()` is null for Tamil letters and numbers, which keeps "John 3:16" from finding songs.
+- `tanglishKey()` of every title is saved in the `tanglish` column of `songs` and `sync_song_detail`: the title as one word, then word by word, then only the consonants. `toMap()` in both models fills it in, so any new way of saving a song must go through it.
+- When the letters, the rules or the layout of the key change, raise `kTanglishVersion`: `DatabaseHelper` then makes all the saved keys again the next time the app opens. No schema change is needed.
+- `TitleSearch` (`lib/db/title_search.dart`) writes the SQL for every title search, in Tamil as well as Tanglish. Every word has to be in the title, in any order. If nothing matches, `TitleSearch.close()` compares only the consonants, and the screens call the result "Closest songs".
+- **A song must not leave the list while its name is being typed.** A rule that changes the letters before it ("kanne" is "kane", "kannee" is "kani") needs its letter in `_nextLetters`, so the half word matches both. Prefer rules that add a letter to ones that drop it.
+- Add the spelling that prompted a rule to `test/tanglish_test.dart`, which also types it letter by letter.
+- The screens search on every letter through `LatestOnly` (`lib/utils/latest_only.dart`) rather than waiting for a pause: one search runs at a time, and the next takes the latest text.
 
 ### Web song import (scraping, separate from CDN sync)
 

@@ -1,11 +1,11 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../../db/database_helper.dart';
 import '../../../../db/models/song.dart';
 import '../../../../db/models/song_list.dart';
+import '../../../../db/title_search.dart';
 import '../../../../main.dart';
+import '../../../../utils/latest_only.dart';
 import '../widgets/songs_side_bar.dart';
 import 'my_songs_list_screen.dart';
 import 'song_sync_screen.dart';
@@ -294,10 +294,16 @@ class SongsByLetterScreen extends StatefulWidget {
 class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final TextEditingController _searchCtrl = TextEditingController();
-  Timer? _typingTimer;
+  final LatestOnly _searches = LatestOnly();
   String _search = '';
 
   List<({String remoteId, String title})> _songs = [];
+
+  /// The search that found [_songs], which the user may have added to since.
+  String _songsFor = '';
+
+  /// Nothing matched, so [_songs] are the ones that sound most like it.
+  bool _songsAreClose = false;
   bool _isLoading = true;
   String? _openingId; // tracks which row is being opened
 
@@ -310,7 +316,6 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
 
   @override
   void dispose() {
-    _typingTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -318,29 +323,37 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
   bool get _isAll => widget.letter.isEmpty;
 
   /// The songs already listed stay until the new ones are here.
-  Future<void> _loadTitles() async {
+  Future<void> _loadTitles() => _searches.run(() async {
+    if (!mounted) return;
     final search = _search;
-    final rows = _isAll && search.isNotEmpty
-        ? await _db.searchSyncedSongTitles(search, limit: null)
-        : await _db.getSyncedSongTitlesByFirstLetter(
-            widget.letter,
-            search: search,
-          );
-    // The user may have typed on in the meantime.
-    if (!mounted || search != _search) return;
+    var isClose = false;
+    var songs = search.isEmpty
+        ? await _db.getSyncedSongTitlesByFirstLetter(widget.letter)
+        : await _find(TitleSearch(search));
+    if (songs.isEmpty) {
+      if (TitleSearch.close(search) case final close?) {
+        songs = await _find(close);
+        isClose = songs.isNotEmpty;
+      }
+    }
+    if (!mounted) return;
     setState(() {
-      _songs = rows;
+      _songs = songs;
+      _songsFor = search;
+      _songsAreClose = isClose;
       _isLoading = false;
     });
-  }
+  });
+
+  Future<List<({String remoteId, String title})>> _find(TitleSearch search) =>
+      _db.searchSyncedSongTitles(search, letter: widget.letter);
 
   /// Also called when only the cursor moves.
   void _onSearchChanged() {
     final search = _searchCtrl.text.trim();
     if (search == _search) return;
     setState(() => _search = search);
-    _typingTimer?.cancel();
-    _typingTimer = Timer(const Duration(milliseconds: 200), _loadTitles);
+    _loadTitles();
   }
 
   Future<void> _openSong(String remoteId, String title) async {
@@ -421,13 +434,17 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
                     ),
                   )
                 : CustomScrollView(
+                    // A new search starts at the top.
+                    key: ValueKey(_songsFor),
                     physics: const BouncingScrollPhysics(),
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         sliver: SliverToBoxAdapter(
                           child: Text(
-                            '${_songs.length} song${_songs.length == 1 ? '' : 's'}',
+                            _songsAreClose
+                                ? 'Closest songs'
+                                : '${_songs.length} song${_songs.length == 1 ? '' : 's'}',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: cs.onSurfaceVariant,
                             ),

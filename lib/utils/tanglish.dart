@@ -1,30 +1,75 @@
-/// Raise this whenever the letters or rules below change: the database then
-/// makes its saved keys again, see `DatabaseHelper`.
-const int kTanglishVersion = 1;
+/// Raise this whenever the letters or rules below change, or what [tanglishKey]
+/// saves: the database then makes its saved keys again, see `DatabaseHelper`.
+const int kTanglishVersion = 2;
 
-/// How [text], in Tamil or English letters, sounds in a simplified spelling
-/// that is only good for comparing.
+/// How a title, in Tamil or English letters, sounds in a simplified spelling
+/// that is only good for searching; see [tanglishSounds].
+///
+/// It has the title as one word, then word by word, then the consonants of each
+/// word: "kanirentru kanir entru -knr-ntr". So a search can look for words
+/// typed together, for the start of a word (" entru"), and for a word with the
+/// wrong vowels ("-ntr").
+String tanglishKey(String title) {
+  final sounds = tanglishSounds(title);
+  return [
+    joinSounds(sounds),
+    ...sounds,
+    [for (final sound in sounds) '-${consonantsOf(sound)}'].join(),
+  ].join(' ');
+}
+
+/// How each word of [text] sounds.
 ///
 /// Everyone spells Tamil differently in English letters, so the rules drop what
 /// people disagree on: "kanneer", "kaneer" and "kannir" all give "kanir", and so
 /// does கண்ணீர்.
-String tanglishKey(String text) {
+List<String> tanglishSounds(String text) {
   var key = _romanise(text).toLowerCase().replaceAll(_notLetters, ' ');
   for (final (from, to) in _rules) {
     key = key.replaceAll(from, to);
   }
-  return key.replaceAllMapped(_doubled, (match) => match[1]!);
+  return [
+    for (final word in key.split(' '))
+      if (word.isNotEmpty) _squeeze(word),
+  ];
 }
 
-/// The [tanglishKey] to look for when the user types [query], or null if it
-/// can't be Tanglish: it has Tamil letters or a number, or is too short.
-String? tanglishQuery(String query) {
-  if (query.contains(_tamilOrDigit)) return null;
-  final key = tanglishKey(query);
-  return key.length < 2 ? null : key;
+/// [sounds] as one word, for people who leave out the spaces.
+String joinSounds(List<String> sounds) => _squeeze(sounds.join());
+
+String consonantsOf(String sound) => sound.replaceAll(RegExp('[aeiouy]'), '');
+
+/// What else the typed [word] could be, apart from how it sounds in
+/// [tanglishSounds]: "oo" is a long "o" to some people, as in "pootri".
+///
+/// If it [isHalfTyped], also what it could still turn into: "kanne" is "kane",
+/// but one more "e" makes it "kani". Without these a song would leave the list
+/// and come back while its name is being typed.
+Set<String> otherSounds(String word, {required bool isHalfTyped}) {
+  final sound = tanglishSounds(word).join();
+  final long = word.toLowerCase().replaceAll('oo', 'o');
+  final others = {tanglishSounds(long).join()};
+  if (isHalfTyped && word.contains(RegExp(r'[a-zA-Z]$'))) {
+    for (final spelling in {word, long}) {
+      final now = tanglishSounds(spelling).join();
+      for (final next in _nextLetters) {
+        final ahead = tanglishSounds(spelling + next).join();
+        if (!ahead.startsWith(now)) others.add(ahead);
+      }
+    }
+  }
+  return others..removeAll({sound, ''});
 }
 
-final RegExp _tamilOrDigit = RegExp(r'[\u0B80-\u0BFF\d]');
+/// The letters that can change the sound of the ones before them in [_rules].
+const List<String> _nextLetters = [
+  'e', 'o', 'i', 'a', 'ye', //
+  'r', 'hr', 'm', 'am',
+];
+
+String _squeeze(String text) =>
+    text.replaceAllMapped(_doubled, (match) => match[1]!);
+
 final RegExp _notLetters = RegExp('[^a-z]+');
 final RegExp _doubled = RegExp(r'(.)\1+');
 
@@ -54,7 +99,6 @@ final List<(Pattern, String)> _rules = [
   ('kr', 'kir'), // Krubai and kirubai.
   ('tm', 'tum'), // Aathma and aathuma.
   ('tram', 'tiram'), // Sthothram and sthothiram.
-  (' ', ''),
 ];
 
 String _romanise(String text) {

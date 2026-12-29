@@ -67,7 +67,7 @@ Object? _answer(MethodCall call) {
     final wanted = [
       for (final argument in arguments['arguments'] as List? ?? const [])
         '$argument'.replaceAll('%', ''),
-    ];
+    ]..remove(''); // Any first letter.
     final key = tanglishKey(kFakeSong);
     return rows(
       ['remote_id', 'title'],

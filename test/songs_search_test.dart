@@ -20,12 +20,16 @@ void main() {
 
     Future<void> search(String query) async {
       await tester.enterText(find.byType(TextField), query);
-      await tester.pump(const Duration(milliseconds: 250));
       await tester.pumpAndSettle();
     }
 
     await search('egamaai thuthi');
     expect(find.text(kFakeSong), findsOneWidget);
+    expect(find.text('1 song'), findsOneWidget);
+    // The wrong vowel.
+    await search('igamaai');
+    expect(find.text(kFakeSong), findsOneWidget);
+    expect(find.text('Closest songs'), findsOneWidget);
     await search('nothing has this name');
     expect(find.text('No songs found'), findsOneWidget);
     await search('ஏகமாய்');

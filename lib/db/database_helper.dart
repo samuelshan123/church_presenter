@@ -6,6 +6,7 @@ import 'models/song.dart';
 import 'models/song_list.dart';
 import 'models/sync_song_detail.dart';
 import 'models/sync_song_index.dart';
+import 'title_search.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -240,23 +241,26 @@ class DatabaseHelper {
     return created;
   }
 
-  /// Songs with [title] in their title or, if given, [tanglish] in their
-  /// [tanglishKey].
-  Future<List<Song>> searchSongsByTitle(
-    String title, {
-    String? tanglish,
-  }) async {
+  /// Songs with exactly [title] in theirs, to tell if one is saved already.
+  Future<List<Song>> searchSongsByTitle(String title) async {
     final db = await database;
     final result = await db.query(
       'songs',
-      where:
-          'LOWER(title) LIKE ?${tanglish == null ? '' : ' OR tanglish LIKE ?'}',
-      whereArgs: [
-        '%${title.toLowerCase()}%',
-        if (tanglish != null) '%$tanglish%',
-      ],
+      where: 'LOWER(title) LIKE ?',
+      whereArgs: ['%${title.toLowerCase()}%'],
     );
     return result.map((json) => Song.fromMap(json)).toList();
+  }
+
+  /// The user's own songs that match [search], best first.
+  Future<List<Song>> searchSongs(TitleSearch search) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      'SELECT * FROM songs WHERE ${search.where.sql} '
+      'ORDER BY ${search.rank.sql}, title ASC',
+      [...search.where.args, ...search.rank.args],
+    );
+    return rows.map(Song.fromMap).toList();
   }
 
   // ==================== SONG LIST OPERATIONS ====================
@@ -676,33 +680,18 @@ class DatabaseHelper {
 
   /// Returns only remote_id + title for songs starting with [letter].
   /// Much lighter than loading full lyrics — use this for list views.
-  /// Optionally pass [search] to do a SQL-level title filter, which also reads
-  /// Tanglish. An empty [letter] is every song.
+  /// An empty [letter] is every song.
   Future<List<({String remoteId, String title})>>
-  getSyncedSongTitlesByFirstLetter(String letter, {String? search}) async {
+  getSyncedSongTitlesByFirstLetter(String letter) async {
     final db = await database;
-    final hasSearch = search != null && search.isNotEmpty;
-    final tanglish = hasSearch ? tanglishQuery(search) : null;
     final rows = await db.query(
       'sync_song_detail',
       columns: ['remote_id', 'title'],
-      where: hasSearch
-          ? 'title LIKE ? AND (LOWER(title) LIKE ?'
-                '${tanglish == null ? '' : ' OR tanglish LIKE ?'})'
-          : 'title LIKE ?',
-      whereArgs: [
-        '$letter%',
-        if (hasSearch) '%${search.toLowerCase()}%',
-        if (tanglish != null) '%$tanglish%',
-      ],
+      where: 'title LIKE ?',
+      whereArgs: ['$letter%'],
       orderBy: 'title ASC',
     );
-    return rows
-        .map(
-          (r) =>
-              (remoteId: r['remote_id'] as String, title: r['title'] as String),
-        )
-        .toList();
+    return rows.map(_songTitle).toList();
   }
 
   /// Fetches a single full song detail record by its remote ID.
@@ -718,48 +707,40 @@ class DatabaseHelper {
     return SyncSongDetail.fromMap(rows.first);
   }
 
-  /// Synced songs with [query] in the title or lyrics, or in the title as
-  /// Tanglish: titles that start with it first, then other titles, then lyrics.
-  /// Reads no lyrics into memory, so it can run as the user types.
+  /// Synced songs that match [search], best first, and after them those that
+  /// have it in their lyrics. Reads no lyrics into memory, so it can run as the
+  /// user types.
   ///
-  /// At most [limit] songs, or all of them if it is null.
+  /// With a [letter], only titles that start with it, and no lyrics. At most
+  /// [limit] songs, or all of them if it is null.
   Future<List<({String remoteId, String title})>> searchSyncedSongTitles(
-    String query, {
-    int? limit = 30,
+    TitleSearch search, {
+    String letter = '',
+    int? limit,
   }) async {
     final db = await database;
-    final tanglish = tanglishQuery(query);
-    final escaped = query.replaceAllMapped(
-      RegExp(r'[\\%_]'),
-      (match) => '\\${match[0]}',
-    );
-    final starts = '$escaped%';
-    final contains = '%$escaped%';
+    final inLyrics = letter.isEmpty ? search.inLyrics : null;
     final rows = await db.rawQuery(
       '''
       SELECT remote_id, title FROM sync_song_detail
-      WHERE title LIKE ? ESCAPE '\\' OR lyrics LIKE ? ESCAPE '\\'
-            ${tanglish == null ? '' : 'OR tanglish LIKE ?'}
-      ORDER BY title LIKE ? ESCAPE '\\' DESC,
-               title LIKE ? ESCAPE '\\' DESC,
-               ${tanglish == null ? '' : 'tanglish LIKE ? DESC, tanglish LIKE ? DESC,'}
-               title ASC
+      WHERE title LIKE ?
+            AND (${search.where.sql} OR ${inLyrics?.sql ?? '0'})
+      ORDER BY ${search.rank.sql}, title ASC
       LIMIT ${limit ?? -1}
-    ''',
+      ''',
       [
-        contains,
-        contains,
-        if (tanglish != null) '%$tanglish%',
-        starts,
-        contains,
-        if (tanglish != null) ...['$tanglish%', '%$tanglish%'],
+        '$letter%',
+        ...search.where.args,
+        ...?inLyrics?.args,
+        ...search.rank.args,
       ],
     );
-    return [
-      for (final row in rows)
-        (remoteId: row['remote_id'] as String, title: row['title'] as String),
-    ];
+    return rows.map(_songTitle).toList();
   }
+
+  static ({String remoteId, String title}) _songTitle(
+    Map<String, Object?> row,
+  ) => (remoteId: row['remote_id'] as String, title: row['title'] as String);
 
   /// Full-text search across title and lyrics in synced songs.
   Future<List<SyncSongDetail>> searchSyncedSongs(String query) async {
