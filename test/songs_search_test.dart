@@ -11,6 +11,24 @@ void main() {
     fakeDatabase();
   });
 
+  for (final size in const [Size(320, 568), Size(354, 792), Size(430, 932)]) {
+    testWidgets('five letters fit in a row on a phone ${size.width} wide', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(const MaterialApp(home: BrowseSongsScreen()));
+      await tester.pumpAndSettle();
+
+      double top(String letter) => tester.getCenter(find.text(letter)).dy;
+      expect(top('உ'), moreOrLessEquals(top('அ')));
+      expect(top('ஊ'), greaterThan(top('அ')));
+    });
+  }
+
   testWidgets('the Songs page searches every song', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: BrowseSongsScreen()));
     await tester.pumpAndSettle();

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../../../db/database_helper.dart';
@@ -214,22 +216,25 @@ class _LetterGrid extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: GridView.builder(
-              physics: const BouncingScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 110,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: 1.15,
+            child: LayoutBuilder(
+              builder: (context, constraints) => GridView.builder(
+                physics: const BouncingScrollPhysics(),
+                // Five on a phone, more where there is room.
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: max(5, constraints.maxWidth ~/ 80),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.1,
+                ),
+                itemCount: _kTamilAlphabet.length,
+                itemBuilder: (context, index) {
+                  final letter = _kTamilAlphabet[index];
+                  return _LetterTile(
+                    letter: letter,
+                    onTap: () => onLetter(letter),
+                  );
+                },
               ),
-              itemCount: _kTamilAlphabet.length,
-              itemBuilder: (context, index) {
-                final letter = _kTamilAlphabet[index];
-                return _LetterTile(
-                  letter: letter,
-                  onTap: () => onLetter(letter),
-                );
-              },
             ),
           ),
         ],
@@ -256,14 +261,17 @@ class _LetterTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
-        child: Center(
-          child: Text(
-            letter,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: cs.onPrimaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              letter,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: cs.onPrimaryContainer,
+              ),
             ),
           ),
         ),
