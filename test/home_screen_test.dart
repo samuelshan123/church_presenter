@@ -6,7 +6,8 @@ import 'package:church_presenter/services/external_display_service.dart';
 import 'package:church_presenter/services/theme_service.dart';
 import 'package:church_presenter/views/features/bible/screens/bible_view_book_screen.dart';
 import 'package:church_presenter/views/features/celebrations/widgets/celebration_slide_view.dart';
-import 'package:church_presenter/views/features/home/widgets/live_card.dart';
+import 'package:church_presenter/views/features/home/widgets/home_tools.dart';
+import 'package:church_presenter/views/features/home/widgets/live_bar.dart';
 import 'package:church_presenter/views/features/home/widgets/live_slide_view.dart';
 import 'package:church_presenter/views/features/home_screen.dart';
 import 'package:church_presenter/views/features/presenter/screens/presenter_screen.dart';
@@ -157,6 +158,15 @@ void main() {
     await settle(tester);
   }
 
+  /// The bar's own words, not the ones in its small picture.
+  Finder inBar(String text) => find.byElementPredicate((element) {
+    final widget = element.widget;
+    return widget is Text &&
+        widget.data == text &&
+        element.findAncestorWidgetOfExactType<LiveBar>() != null &&
+        element.findAncestorWidgetOfExactType<LiveSlideView>() == null;
+  });
+
   Finder inPreview(String text) => find.descendant(
     of: find.byType(LiveSlideView),
     matching: find.textContaining(text),
@@ -173,15 +183,15 @@ void main() {
       testWidgets('fits a $name, text x$textScale', (tester) async {
         await open(tester, size: size, textScale: textScale);
         expect(find.text('Not presenting'), findsOneWidget);
-
-        await tester.ensureVisible(find.text('Start'));
         await tester.tap(find.text('Start'));
         await tester.pump();
+        expect(find.text('No network found'), findsOneWidget);
         server.sendMessage('A long verse. ' * 60, 'bible', {
           'book': 'Esther 8:9',
         });
         await tester.pump();
-        expect(find.text('No screens yet'), findsOneWidget);
+        expect(inBar('Esther 8:9'), findsOneWidget);
+        expect(inBar('No screens yet'), findsOneWidget);
         expect(inPreview('A long verse.'), findsOneWidget);
 
         await search(tester, 'john 3:16');
@@ -208,8 +218,7 @@ void main() {
     expect(server.currentSlide.metadata, {'book': 'Psalms 118:24'});
     expect(find.text('Live'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, 600));
-    await tester.pump();
+    expect(inBar('Psalms 118:24'), findsOneWidget);
     expect(inPreview('This is the day'), findsOneWidget);
 
     await tester.tap(find.text('Clear'));
@@ -223,10 +232,27 @@ void main() {
       isFalse,
     );
 
-    await tester.tap(find.text('Stop'));
+    await server.stopServer();
     await tester.pump();
-    expect(server.isRunning, isFalse);
     expect(find.text('The screens are off'), findsOneWidget);
+  });
+
+  testWidgets('the bar counts the screens', (tester) async {
+    server.running = true;
+    await open(tester);
+    expect(inBar('No screens yet'), findsOneWidget);
+
+    server.screens = 1;
+    server.sendMessage('Grace', 'bible', {'book': 'John 1:16'});
+    await tester.pump();
+    expect(inBar('John 1:16'), findsOneWidget);
+    expect(inBar('Live on 1 screen'), findsOneWidget);
+
+    server.screens = 2;
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
+    expect(inBar('Nothing showing'), findsOneWidget);
+    expect(inBar('Live on 2 screens'), findsOneWidget);
   });
 
   testWidgets('says so when the presenter cannot start', (tester) async {
@@ -244,10 +270,11 @@ void main() {
     await search(tester, 'John 3:16');
     expect(find.text('John 3:16'), findsWidgets);
     expect(find.text('1 John 3:16'), findsOneWidget);
-    expect(find.byType(LiveCard), findsNothing);
+    expect(find.byType(HomeTools), findsNothing);
     await tester.tap(find.text('Show').first);
     await settle(tester);
     expect(server.currentSlide.metadata, {'book': 'John 3:16'});
+    expect(inBar('John 3:16'), findsOneWidget);
 
     // There is no verse 99, so the chapter is the closest thing to offer.
     await search(tester, 'psalm 23:99');
@@ -259,7 +286,7 @@ void main() {
     // Back closes the search and keeps the app open.
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(find.byType(LiveCard), findsOneWidget);
+    expect(find.byType(HomeTools), findsOneWidget);
     expect(find.text('ஏகமாய்'), findsNothing);
   });
 
@@ -293,6 +320,10 @@ void main() {
       find.byType(CelebrationSlideView),
     );
     expect(view.slide, celebrations.occasions[1].slide);
+    expect(
+      inBar(server.currentSlide.content.split('\n').first),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Clear'));
     await tester.pump();

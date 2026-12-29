@@ -14,6 +14,10 @@ class FakeServer extends ServerService {
 
   bool running = false;
   bool canStart = true;
+  int screens = 0;
+
+  @override
+  int get connectedClientsCount => screens;
 
   @override
   bool get isRunning => running;

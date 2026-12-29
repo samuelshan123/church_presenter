@@ -23,7 +23,7 @@ import 'bible/screens/bible_view_book_screen.dart';
 import 'canvas/screens/canvas_screen.dart';
 import 'celebrations/screens/celebrations_screen.dart';
 import 'home/widgets/home_tools.dart';
-import 'home/widgets/live_card.dart';
+import 'home/widgets/live_bar.dart';
 import 'home/widgets/verse_tile.dart';
 import 'present-image/screens/present_image_screen.dart';
 import 'presenter/screens/presenter_screen.dart';
@@ -31,8 +31,8 @@ import 'settings_screen.dart';
 import 'songs/screens/browse_songs_screen.dart';
 import 'songs/screens/view_song_screen.dart';
 
-/// Search on top, then what the displays are showing, then the way into
-/// everything else. Typing replaces all but the search box with results.
+/// Search on top, then the way into everything else, and along the bottom what
+/// the displays are showing. Typing replaces the middle with results.
 class HomeScreen extends StatefulWidget {
   final ThemeService themeService;
   final ServerService serverService;
@@ -221,33 +221,19 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: Scaffold(
         appBar: _buildAppBar(),
-        // The lists add the bottom inset themselves, to scroll behind it.
         body: SafeArea(
-          bottom: false,
           child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              final liveCard = LiveCard(
-                serverService: widget.serverService,
-                onOpenPresenter: _openPresenter,
-              );
-              if (width < 600) return _buildColumn(liveCard: liveCard);
-
-              // Beside the rest there is room to keep it in view.
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _buildColumn()),
-                  SizedBox(
-                    width: (width * 0.45).clamp(270, 560),
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(0, 8, 16, _bottomSpace),
-                      child: liveCard,
-                    ),
-                  ),
-                ],
-              );
-            },
+            builder: (context, constraints) =>
+                _buildBody(isWide: constraints.maxWidth >= 600),
+          ),
+        ),
+        // Here the keyboard covers it, which leaves more room for results.
+        bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: LiveBar(
+            serverService: widget.serverService,
+            onOpenPresenter: _openPresenter,
           ),
         ),
       ),
@@ -295,10 +281,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  double get _bottomSpace => 16 + MediaQuery.paddingOf(context).bottom;
+  static const EdgeInsets _listPadding = EdgeInsets.fromLTRB(16, 8, 16, 16);
 
-  Widget _buildColumn({Widget? liveCard}) {
-    final server = widget.serverService;
+  Widget _buildBody({required bool isWide}) {
     return Column(
       children: [
         Padding(
@@ -319,24 +304,40 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(
           // The verses say which of them is live.
           child: ListenableBuilder(
-            listenable: server,
-            builder: (context, _) => _query.isNotEmpty
-                ? _buildResults()
-                : ListView(
-                    padding: EdgeInsets.fromLTRB(16, 8, 16, _bottomSpace),
-                    children: [
-                      if (liveCard != null) ...[
-                        liveCard,
-                        const SizedBox(height: 12),
-                      ],
-                      _buildTools(),
-                      if (_recentVerses.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        const _Heading('Recent verses'),
-                        for (final verse in _recentVerses) _buildVerse(verse),
-                      ],
-                    ],
+            listenable: widget.serverService,
+            builder: (context, _) {
+              if (_query.isNotEmpty) return _buildResults();
+              final verses = [
+                if (_recentVerses.isNotEmpty) const _Heading('Recent verses'),
+                for (final verse in _recentVerses) _buildVerse(verse),
+              ];
+              if (!isWide || verses.isEmpty) {
+                return ListView(
+                  padding: _listPadding,
+                  children: [
+                    _buildTools(),
+                    const SizedBox(height: 16),
+                    ...verses,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: _listPadding,
+                      children: [_buildTools()],
+                    ),
                   ),
+                  Expanded(
+                    child: ListView(
+                      padding: _listPadding.copyWith(left: 0),
+                      children: verses,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -379,7 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final language = _language!;
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, _bottomSpace),
+      padding: _listPadding,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         if (results.verses.isNotEmpty || results.places.isNotEmpty) ...[
