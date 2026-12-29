@@ -370,6 +370,7 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
               title: detail?.title ?? title,
               content: detail?.lyrics ?? '',
             ),
+            remoteId: remoteId,
             serverService: globalServerService,
           ),
         ),

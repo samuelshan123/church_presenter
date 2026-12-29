@@ -26,7 +26,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onOpen: _refreshTanglish,
@@ -84,6 +84,9 @@ class DatabaseHelper {
 
     // Version 7
     await _addTanglishColumns(db);
+
+    // Version 8
+    await _createSongHistoryTable(db);
   }
 
   /// Called when an existing database is opened with a higher version number.
@@ -108,6 +111,9 @@ class DatabaseHelper {
     }
     if (oldVersion < 7) {
       await _addTanglishColumns(db);
+    }
+    if (oldVersion < 8) {
+      await _createSongHistoryTable(db);
     }
   }
 
@@ -462,6 +468,59 @@ class DatabaseHelper {
     return result.any((column) => column['name'] == columnName);
   }
 
+  // ==================== SONG HISTORY ====================
+
+  /// When each song was last opened: `songId` for the user's own songs,
+  /// `remoteId` for synced ones.
+  Future<void> _createSongHistoryTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS song_history (
+        songId    INTEGER UNIQUE,
+        remoteId  TEXT UNIQUE,
+        timestamp TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> insertSongHistory({int? songId, String? remoteId}) async {
+    final db = await database;
+    await db.insert('song_history', {
+      'songId': songId,
+      'remoteId': remoteId,
+      'timestamp': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// The last [limit] songs opened, most recent first. Leaves out those deleted
+  /// since.
+  Future<List<({String timestamp, String title, Song? song, String? remoteId})>>
+  getRecentSongs(int limit) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT songs.*, song_history.timestamp, song_history.remoteId,
+             sync_song_detail.title AS syncedTitle
+      FROM song_history
+      LEFT JOIN songs ON songs.id = song_history.songId
+      LEFT JOIN sync_song_detail
+        ON sync_song_detail.remote_id = song_history.remoteId
+      WHERE songs.id IS NOT NULL OR sync_song_detail.remote_id IS NOT NULL
+      ORDER BY song_history.timestamp DESC
+      LIMIT ?
+      ''',
+      [limit],
+    );
+    return [
+      for (final row in rows)
+        (
+          timestamp: row['timestamp'] as String,
+          title: (row['title'] ?? row['syncedTitle']) as String,
+          song: row['id'] == null ? null : Song.fromMap(row),
+          remoteId: row['remoteId'] as String?,
+        ),
+    ];
+  }
+
   // ==================== BIBLE HISTORY ====================
 
   Future<void> insertBibleHistory({
@@ -471,7 +530,8 @@ class DatabaseHelper {
     required int verseNumber,
   }) async {
     final db = await database;
-    // Avoid consecutive duplicate
+    final now = DateTime.now().toIso8601String();
+    // The same verse again on the same day only moves its time.
     final last = await db.query(
       'bible_verse_history',
       orderBy: 'id DESC',
@@ -480,7 +540,14 @@ class DatabaseHelper {
     if (last.isNotEmpty &&
         last.first['bookEnglish'] == bookEnglish &&
         last.first['chapter'] == chapter &&
-        last.first['verseNumber'] == verseNumber) {
+        last.first['verseNumber'] == verseNumber &&
+        (last.first['timestamp'] as String).startsWith(now.substring(0, 10))) {
+      await db.update(
+        'bible_verse_history',
+        {'timestamp': now},
+        where: 'id = ?',
+        whereArgs: [last.first['id']],
+      );
       return;
     }
     await db.insert('bible_verse_history', {
@@ -488,7 +555,7 @@ class DatabaseHelper {
       'bookTamil': bookTamil,
       'chapter': chapter,
       'verseNumber': verseNumber,
-      'timestamp': DateTime.now().toIso8601String(),
+      'timestamp': now,
     });
   }
 
@@ -503,7 +570,13 @@ class DatabaseHelper {
     final db = await database;
     return db.query(
       'bible_verse_history',
-      columns: ['bookEnglish', 'bookTamil', 'chapter', 'verseNumber'],
+      columns: [
+        'bookEnglish',
+        'bookTamil',
+        'chapter',
+        'verseNumber',
+        'MAX(timestamp) AS timestamp',
+      ],
       groupBy: 'bookEnglish, chapter, verseNumber',
       orderBy: 'MAX(id) DESC',
       limit: limit,

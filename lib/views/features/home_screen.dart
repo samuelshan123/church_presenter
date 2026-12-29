@@ -26,6 +26,7 @@ import 'celebrations/screens/celebrations_screen.dart';
 import 'home/widgets/home_tools.dart';
 import 'home/widgets/live_bar.dart';
 import 'home/widgets/skeleton.dart';
+import 'home/widgets/song_tile.dart';
 import 'home/widgets/verse_tile.dart';
 import 'present-image/screens/present_image_screen.dart';
 import 'presenter/screens/presenter_screen.dart';
@@ -70,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int? _songCount;
 
   /// Null until they have been read.
-  List<FoundVerse>? _recentVerses;
+  List<RecentItem>? _recent;
   BibleLanguage? _language;
 
   @override
@@ -106,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Each is shown as soon as it is there.
-  Future<void> _loadContent() => (_loadSongCount(), _loadVerses()).wait;
+  Future<void> _loadContent() => (_loadSongCount(), _loadRecent()).wait;
 
   Future<void> _loadSongCount() async {
     final count = await _quickSearch.songCount();
@@ -117,11 +118,11 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _loadVerses() async {
+  Future<void> _loadRecent() async {
     final language = _language!;
-    final verses = await _quickSearch.recentVerses(language);
+    final recent = await _quickSearch.recentItems(language);
     if (!mounted || language != _language) return;
-    setState(() => _recentVerses = verses);
+    setState(() => _recent = recent);
   }
 
   // ---------------------------------------------------------------- search
@@ -191,7 +192,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final song = await _quickSearch.load(found);
     if (!mounted) return;
     await _open(
-      ViewSongScreen(song: song, serverService: widget.serverService),
+      ViewSongScreen(
+        song: song,
+        remoteId: found.remoteId,
+        serverService: widget.serverService,
+      ),
     );
   }
 
@@ -210,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
         slide.metadata?['book'] == _referenceFor(found);
   }
 
-  /// The recent verses keep their order until the user comes back to this
+  /// What is recent keeps its order until the user comes back to this
   /// screen, so the buttons don't move while they are being tapped.
   Future<void> _showVerse(FoundVerse found) async {
     _searchFocus.unfocus();
@@ -341,9 +346,9 @@ class _HomeScreenState extends State<HomeScreen> {
             listenable: widget.serverService,
             builder: (context, _) {
               if (_query.isNotEmpty) return _buildResults();
-              final verses = switch (_recentVerses) {
+              final recent = switch (_recent) {
                 null => const [
-                  _Heading('Recent verses'),
+                  _Heading('Recent'),
                   SkeletonRows(
                     count: 3,
                     hasSubtitle: true,
@@ -351,18 +356,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
                 [] => const <Widget>[],
-                final recent => [
-                  const _Heading('Recent verses'),
-                  for (final verse in recent) _buildVerse(verse),
+                final items => [
+                  const _Heading('Recent'),
+                  for (final item in items) _buildRecent(item),
                 ],
               };
-              if (!isWide || verses.isEmpty) {
+              if (!isWide || recent.isEmpty) {
                 return ListView(
                   padding: _listPadding,
                   children: [
                     _buildTools(),
                     const SizedBox(height: 16),
-                    ...verses,
+                    ...recent,
                   ],
                 );
               }
@@ -377,7 +382,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(
                     child: ListView(
                       padding: _listPadding.copyWith(left: 0),
-                      children: verses,
+                      children: recent,
                     ),
                   ),
                 ],
@@ -401,6 +406,13 @@ class _HomeScreenState extends State<HomeScreen> {
       onCelebrations: () => _open(CelebrationsScreen(serverService: server)),
       onBackground: () => _open(BackgroundScreen(serverService: server)),
     );
+  }
+
+  Widget _buildRecent(RecentItem item) {
+    if (item.song case final song?) {
+      return SongTile(title: song.title, onOpen: () => _openSong(song));
+    }
+    return _buildVerse(item.verse!);
   }
 
   Widget _buildVerse(FoundVerse found) => VerseTile(

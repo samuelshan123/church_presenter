@@ -18,6 +18,9 @@ typedef FoundPlace = ({BibleBook book, int? chapter});
 /// lyrics are read when it is opened.
 typedef FoundSong = ({String title, Song? song, String? remoteId});
 
+/// One or the other.
+typedef RecentItem = ({FoundVerse? verse, FoundSong? song});
+
 class QuickSearchResults {
   /// What was searched for, which the user may have added to since.
   final String query;
@@ -126,16 +129,34 @@ class QuickSearchService {
     return Song(title: found.title, content: detail?.lyrics ?? '');
   }
 
-  /// The verses the user opened or showed last, each once.
-  Future<List<FoundVerse>> recentVerses(
+  /// The verses and songs the user opened or showed last, each once.
+  Future<List<RecentItem>> recentItems(
     BibleLanguage language, {
-    int limit = 5,
+    int limit = 8,
   }) async {
-    final found = <FoundVerse>[];
-    final rows = await _read(() => _db.getRecentBibleVerses(limit)) ?? [];
-    for (final row in rows) {
+    final verses = await _read(() => _db.getRecentBibleVerses(limit)) ?? [];
+    final songs = await _read(() => _db.getRecentSongs(limit)) ?? [];
+    // A synced song and the copy of it in a list are the same song.
+    final titles = <String>{};
+    final latest = [
+      for (final row in verses)
+        (time: row['timestamp'] as String, verse: row, song: null),
+      for (final song in songs)
+        if (titles.add(song.title))
+          (time: song.timestamp, verse: null, song: song),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+
+    final found = <RecentItem>[];
+    for (final (time: _, verse: row, :song) in latest.take(limit)) {
+      if (song != null) {
+        found.add((
+          verse: null,
+          song: (title: song.title, song: song.song, remoteId: song.remoteId),
+        ));
+        continue;
+      }
       final book = BibleBook(
-        english: row['bookEnglish'] as String,
+        english: row!['bookEnglish'] as String,
         tamil: row['bookTamil'] as String,
       );
       final verses = await _bible.getVerses(
@@ -145,7 +166,7 @@ class QuickSearchService {
       );
       for (final verse in verses) {
         if (verse.verseNumber == row['verseNumber']) {
-          found.add((book: book, verse: verse));
+          found.add((verse: (book: book, verse: verse), song: null));
         }
       }
     }

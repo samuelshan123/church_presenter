@@ -6,9 +6,13 @@ import 'package:sqflite/sqflite.dart';
 /// The only synced song in the faked database.
 const String kFakeSong = 'ஏகமாய் துதித்திடுவோம்';
 
+/// When [kFakeSong] was last opened, null if never.
+String? _songOpened;
+
 /// Stands in for sqflite, which has no database to offer in tests. It answers
 /// once [ready] completes, or at once.
 void fakeDatabase({bool hasHistory = true, Future<void>? ready}) {
+  _songOpened = hasHistory ? '2026-12-19T10:00:00.000' : null;
   databaseFactory = databaseFactorySqflitePlugin;
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(const MethodChannel('com.tekartik.sqflite'), (
@@ -23,12 +27,17 @@ void fakeDatabase({bool hasHistory = true, Future<void>? ready}) {
 Object? _answer(MethodCall call, {required bool hasHistory}) {
   if (call.method == 'getDatabasesPath') return '/tmp';
   if (call.method == 'openDatabase') return {'id': 1};
-  if (call.method == 'insert') return 1;
-  if (call.method != 'query') return null;
+  if (call.method != 'query' && call.method != 'insert') return null;
 
   final arguments = call.arguments as Map;
   final sql = arguments['sql'] as String;
-  Map<String, Object> rows(List<String> columns, List<List<Object>> rows) => {
+  if (call.method == 'insert') {
+    if (sql.contains('song_history')) {
+      _songOpened = (arguments['arguments'] as List).last as String;
+    }
+    return 1;
+  }
+  Map<String, Object> rows(List<String> columns, List<List<Object?>> rows) => {
     'columns': columns,
     'rows': rows,
   };
@@ -36,7 +45,15 @@ Object? _answer(MethodCall call, {required bool hasHistory}) {
     return rows(
       ['user_version'],
       [
-        [7],
+        [8],
+      ],
+    );
+  }
+  if (sql.contains('song_history')) {
+    return rows(
+      ['id', 'title', 'timestamp', 'remoteId', 'syncedTitle'],
+      [
+        if (_songOpened case final time?) [null, null, time, '7', kFakeSong],
       ],
     );
   }
@@ -51,11 +68,11 @@ Object? _answer(MethodCall call, {required bool hasHistory}) {
   }
   if (sql.contains('GROUP BY bookEnglish')) {
     return rows(
-      ['bookEnglish', 'bookTamil', 'chapter', 'verseNumber'],
+      ['bookEnglish', 'bookTamil', 'chapter', 'verseNumber', 'timestamp'],
       [
         if (hasHistory) ...[
-          ['Psalms', 'சங்கீதம்', 118, 24],
-          ['John', 'யோவான்', 3, 16],
+          ['Psalms', 'சங்கீதம்', 118, 24, '2026-12-20T10:00:00.000'],
+          ['John', 'யோவான்', 3, 16, '2026-12-18T10:00:00.000'],
         ],
       ],
     );

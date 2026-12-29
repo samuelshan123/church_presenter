@@ -15,9 +15,17 @@ import '../../../widgets/app_icon.dart';
 
 class ViewSongScreen extends StatefulWidget {
   final Song song;
+
+  /// Where a synced [song] comes from, as it has no id of its own.
+  final String? remoteId;
   final ServerService? serverService;
 
-  const ViewSongScreen({super.key, required this.song, this.serverService});
+  const ViewSongScreen({
+    super.key,
+    required this.song,
+    this.remoteId,
+    this.serverService,
+  });
 
   @override
   State<ViewSongScreen> createState() => _ViewSongScreenState();
@@ -45,6 +53,15 @@ class _ViewSongScreenState extends State<ViewSongScreen>
     super.initState();
     _sections = parseSongSections(widget.song.content);
     initSectionBroadcastListener();
+    _remember();
+  }
+
+  /// For the recent songs on the home screen.
+  void _remember() {
+    final Song(:id) = widget.song;
+    if (id == null && widget.remoteId == null) return;
+    // Windows and Linux have no database, and the song works without it.
+    _db.insertSongHistory(songId: id, remoteId: widget.remoteId).ignore();
   }
 
   Future<void> _showAddToListDialog() async {

@@ -12,9 +12,11 @@ import 'package:church_presenter/views/features/home/widgets/home_tools.dart';
 import 'package:church_presenter/views/features/home/widgets/live_bar.dart';
 import 'package:church_presenter/views/features/home/widgets/live_slide_view.dart';
 import 'package:church_presenter/views/features/home/widgets/skeleton.dart';
+import 'package:church_presenter/views/features/home/widgets/song_tile.dart';
 import 'package:church_presenter/views/features/home/widgets/verse_tile.dart';
 import 'package:church_presenter/views/features/home_screen.dart';
 import 'package:church_presenter/views/features/presenter/screens/presenter_screen.dart';
+import 'package:church_presenter/views/features/songs/screens/view_song_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -180,16 +182,36 @@ void main() {
     });
   }
 
-  testWidgets('the shapes go away when there are no recent verses', (
+  testWidgets('the shapes go away when there are nothing recent', (
     tester,
   ) async {
     fakeDatabase(hasHistory: false);
     await open(tester, isLoaded: false);
-    expect(find.text('Recent verses'), findsOneWidget);
+    expect(find.text('Recent'), findsOneWidget);
     await settle(tester);
-    expect(find.text('Recent verses'), findsNothing);
+    expect(find.text('Recent'), findsNothing);
     expect(find.byType(Skeleton), findsNothing);
     expect(find.text('5,444 songs'), findsOneWidget);
+  });
+
+  testWidgets('songs and verses are listed by when they were last used', (
+    tester,
+  ) async {
+    await open(tester);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Psalms 118:24'), lessThan(top(kFakeSong)));
+    expect(top(kFakeSong), lessThan(top('John 3:16')));
+    expect(
+      tester.getSize(find.byType(SongTile)),
+      tester.getSize(find.byType(VerseTile).first),
+    );
+
+    await tester.tap(find.text(kFakeSong));
+    await settle(tester);
+    expect(find.byType(ViewSongScreen), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    expect(top(kFakeSong), lessThan(top('Psalms 118:24')));
   });
 
   testWidgets('a recent verse goes on the displays and off again', (

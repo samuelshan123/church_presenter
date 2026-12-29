@@ -49,10 +49,11 @@ There is no CI for the app, and `test/` covers only the home screen, starting th
 
 ### Home screen
 
-`lib/views/features/home_screen.dart`, with its widgets in `lib/views/features/home/widgets/`: a search box, then the tools and recent verses (side by side from 600px wide), with `LiveBar` along the bottom: a small picture and the name of what displays show, and one button that is Start, Clear or, once nothing is showing, Stop. Tapping the rest of it opens Presenter, which has the addresses.
+`lib/views/features/home_screen.dart`, with its widgets in `lib/views/features/home/widgets/`: a search box, then the tools and the recent songs and verses (side by side from 600px wide), with `LiveBar` along the bottom: a small picture and the name of what displays show, and one button that is Start, Clear or, once nothing is showing, Stop. Tapping the rest of it opens Presenter, which has the addresses.
 
 - `LiveSlideView` is a small Flutter copy of `renderPayload()` in `index.html`; change both together. Celebrations come from `CelebrationService.liveSlide`, the slide as it was presented rather than as it has been edited since.
 - `QuickSearchService` backs the search box. `parseBibleReference()` and `matchBibleBooks()` (`lib/utils/bible_reference.dart`) read "John 3:16" or "யோவான் 3" in either language; songs match on title, Tanglish title or lyrics. A verse has a Show button, but a song only opens, because it has to be stepped through.
+- `QuickSearchService.recentItems()` merges `bible_verse_history` and `song_history` by time. `ViewSongScreen` saves each song it opens, so a new way to open a synced song must pass its `remoteId`.
 - Android closes the app when Back is pressed here, and the server goes with it, so while presenting `_onBack()` asks first. The phone's Home button leaves everything running.
 - `sqflite` has no Windows or Linux support, so there is no database on those. `QuickSearchService` treats that as "nothing found", so Bible search and presenting still work.
 - `ServerService` notifies when a display connects as well as when one leaves, which the "Live on 2 screens" label relies on.
@@ -85,8 +86,8 @@ Picked images go through `ImageCompressionService` before being stored or served
 
 ### Persistence: SQLite (structured data) + SharedPreferences (settings)
 
-- `DatabaseHelper` (`lib/db/database_helper.dart`) is a singleton wrapping `sqflite`. Schema is managed via `onCreate`/`onUpgrade` with a manually incremented `version` (currently 7) — when changing schema, add an `if (oldVersion < N)` branch in `_upgradeDB` rather than editing existing migration steps, and bump `version`. Existing installs never re-run `onCreate`, so any table added there needs a matching migration branch.
-- Tables: `songs`, `song_lists`, `list_songs` (many-to-many join), `bible_verse_history`, plus the sync tables below.
+- `DatabaseHelper` (`lib/db/database_helper.dart`) is a singleton wrapping `sqflite`. Schema is managed via `onCreate`/`onUpgrade` with a manually incremented `version` (currently 8) — when changing schema, add an `if (oldVersion < N)` branch in `_upgradeDB` rather than editing existing migration steps, and bump `version`. Existing installs never re-run `onCreate`, so any table added there needs a matching migration branch.
+- Tables: `songs`, `song_lists`, `list_songs` (many-to-many join), `bible_verse_history`, `song_history`, plus the sync tables below.
 - Simple user preferences (presenter colors/fonts, background image path/display type, theme) live in `SharedPreferences` via each respective `ChangeNotifier` service, not in SQLite.
 
 ### Song sync (CDN import pipeline)
