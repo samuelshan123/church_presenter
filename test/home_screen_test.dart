@@ -52,7 +52,7 @@ void main() {
       return rows(
         ['user_version'],
         [
-          [5],
+          [6],
         ],
       );
     }

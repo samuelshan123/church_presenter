@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -89,6 +89,15 @@ class DatabaseHelper {
     }
     if (oldVersion < 5) {
       await _ensureBibleHistorySchema(db);
+    }
+    if (oldVersion < 6) {
+      // Luke's Tamil name was misspelt, and each row keeps its own copy.
+      await db.update(
+        'bible_verse_history',
+        {'bookTamil': 'லூக்கா'},
+        where: 'bookEnglish = ?',
+        whereArgs: ['Luke'],
+      );
     }
   }
 

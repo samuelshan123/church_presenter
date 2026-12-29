@@ -48,8 +48,5 @@ List<BibleBook> matchBibleBooks(List<BibleBook> books, String name) {
   return [...exact, ...starts, ...numbered];
 }
 
-String _normalise(String name) => name
-    .toLowerCase()
-    .replaceAll(RegExp(r'[\s.]'), '')
-    // Books.json spells Luke with both a short and a long "u" sign.
-    .replaceAll('\u0BC1\u0BC2', '\u0BC2');
+String _normalise(String name) =>
+    name.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');

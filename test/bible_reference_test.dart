@@ -53,6 +53,6 @@ void main() {
       expect(find(book.english).first, book.english);
       expect(find(book.tamil).first, book.english);
     }
-    expect(find('லூக்கா'), ['Luke'], reason: 'as it is normally spelt');
+    expect(find('லூக்கா'), ['Luke']);
   });
 }

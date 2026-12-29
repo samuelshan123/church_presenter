@@ -83,7 +83,7 @@ Picked images go through `ImageCompressionService` before being stored or served
 
 ### Persistence: SQLite (structured data) + SharedPreferences (settings)
 
-- `DatabaseHelper` (`lib/db/database_helper.dart`) is a singleton wrapping `sqflite`. Schema is managed via `onCreate`/`onUpgrade` with a manually incremented `version` (currently 5) — when changing schema, add an `if (oldVersion < N)` branch in `_upgradeDB` rather than editing existing migration steps, and bump `version`. Existing installs never re-run `onCreate`, so any table added there needs a matching migration branch.
+- `DatabaseHelper` (`lib/db/database_helper.dart`) is a singleton wrapping `sqflite`. Schema is managed via `onCreate`/`onUpgrade` with a manually incremented `version` (currently 6) — when changing schema, add an `if (oldVersion < N)` branch in `_upgradeDB` rather than editing existing migration steps, and bump `version`. Existing installs never re-run `onCreate`, so any table added there needs a matching migration branch.
 - Tables: `songs`, `song_lists`, `list_songs` (many-to-many join), `bible_verse_history`, plus the sync tables below.
 - Simple user preferences (presenter colors/fonts, background image path/display type, theme) live in `SharedPreferences` via each respective `ChangeNotifier` service, not in SQLite.
 
