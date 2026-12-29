@@ -23,7 +23,7 @@ class BibleService {
   // layout, so only the asset path differs.
   static String _assetPath(String bookName, BibleLanguage language) =>
       switch (language) {
-        BibleLanguage.tamil => 'assets/bible/$bookName.json',
+        BibleLanguage.tamil => 'assets/bible/ta/$bookName.json',
         BibleLanguage.english => 'assets/bible/en/$bookName.json',
       };
 

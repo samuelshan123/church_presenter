@@ -105,9 +105,9 @@ Song content is free-form text split into slides by `parseSongSections()` (`lib/
 
 ### Bible content
 
-Each Bible book is a separate bundled asset (`assets/bible/<BookName>.json`), listed individually in `pubspec.yaml`'s `flutter.assets`. `BibleService` lazily loads and caches per-book JSON on first access rather than loading the whole Bible at startup — when adding new translations/books, follow the same per-book-file convention and remember to register the new asset path in `pubspec.yaml`.
+Each Bible book is a separate bundled asset (`assets/bible/<language>/<BookName>.json`), and each language folder is one entry in `pubspec.yaml`'s `flutter.assets`. `assets/bible/Books.json` lists the books with both names and is shared. `BibleService` lazily loads and caches per-book JSON on first access rather than loading the whole Bible at startup — when adding new translations/books, follow the same per-book-file convention and remember to register a new folder in `pubspec.yaml`.
 
-There are two translations: Tamil (`assets/bible/<BookName>.json`) and English KJV (`assets/bible/en/<BookName>.json`, registered as one folder entry). Both use the same layout and *identical* chapter/verse numbering (checked when the KJV files were generated), so `BibleService.getVerses(..., language:)` only swaps the asset path, and chapter counts always come from the Tamil file. `BibleLanguageService` (`globalBibleLanguage`) holds the quick-switch choice in SharedPreferences; Bible screens listen to it, and switching re-sends a live verse so the projector changes language too.
+There are two translations: Tamil (`assets/bible/ta/<BookName>.json`) and English KJV (`assets/bible/en/<BookName>.json`). Both use the same layout and *identical* chapter/verse numbering (checked when the KJV files were generated), so `BibleService.getVerses(..., language:)` only swaps the asset path, and chapter counts always come from the Tamil file. `BibleLanguageService` (`globalBibleLanguage`) holds the quick-switch choice in SharedPreferences; Bible screens listen to it, and switching re-sends a live verse so the projector changes language too.
 
 ### Feature module layout
 

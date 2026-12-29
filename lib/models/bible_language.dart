@@ -2,7 +2,7 @@
 /// to displays. Both share the same book/chapter/verse numbering, so
 /// switching keeps the reader on the same verse.
 enum BibleLanguage {
-  /// Tamil Bible (`assets/bible/<Book>.json`).
+  /// Tamil Bible (`assets/bible/ta/<Book>.json`).
   tamil('தமிழ்'),
 
   /// King James Version (`assets/bible/en/<Book>.json`).
