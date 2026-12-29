@@ -48,7 +48,7 @@ There is no CI for the app, and `test/` covers only the home screen, Bible refer
 
 ### Home screen
 
-`lib/views/features/home_screen.dart`, with its widgets in `lib/views/features/home/widgets/`: a search box, then the tools and recent verses (side by side from 600px wide), with `LiveBar` along the bottom: a small picture and the name of what displays show, and Start or Clear. Tapping it opens Presenter, which has the addresses and Stop.
+`lib/views/features/home_screen.dart`, with its widgets in `lib/views/features/home/widgets/`: a search box, then the tools and recent verses (side by side from 600px wide), with `LiveBar` along the bottom: a small picture and the name of what displays show, and one button that is Start, Clear or, once nothing is showing, Stop. Tapping the rest of it opens Presenter, which has the addresses.
 
 - `LiveSlideView` is a small Flutter copy of `renderPayload()` in `index.html`; change both together. Celebrations come from `CelebrationService.liveSlide`, the slide as it was presented rather than as it has been edited since.
 - `QuickSearchService` backs the search box. `parseBibleReference()` and `matchBibleBooks()` (`lib/utils/bible_reference.dart`) read "John 3:16" or "யோவான் 3" in either language; songs match on title or lyrics. A verse has a Show button, but a song only opens, because it has to be stepped through.

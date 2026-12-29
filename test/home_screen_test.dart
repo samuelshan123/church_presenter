@@ -221,20 +221,25 @@ void main() {
     expect(inBar('Psalms 118:24'), findsOneWidget);
     expect(inPreview('This is the day'), findsOneWidget);
 
-    await tester.tap(find.text('Clear'));
+    // The second tap of a double tap must not reach Stop.
+    final button = tester.getCenter(find.text('Clear'));
+    await tester.tapAt(button);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(button);
     await tester.pump();
     expect(server.currentSlide.content, '');
     expect(inPreview('This is the day'), findsNothing);
-    expect(
-      tester
-          .widget<ButtonStyleButton>(find.widgetWithText(FilledButton, 'Clear'))
-          .enabled,
-      isFalse,
-    );
+    expect(server.isRunning, isTrue);
+    expect(find.byType(PresenterScreen), findsNothing);
 
-    await server.stopServer();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Stop'));
     await tester.pump();
+    expect(server.isRunning, isFalse);
     expect(find.text('The screens are off'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Start'), findsOneWidget);
   });
 
   testWidgets('the bar counts the screens', (tester) async {

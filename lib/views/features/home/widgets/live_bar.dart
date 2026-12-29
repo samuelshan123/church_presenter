@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,12 +9,12 @@ import '../../../widgets/start_presenter.dart';
 import 'live_slide_view.dart';
 
 /// What the congregation sees right now, in one line for the bottom of the
-/// screen, with the button to clear it.
+/// screen, with one button for what comes next: start the presenter, clear the
+/// screens, or stop once they are clear.
 class LiveBar extends StatefulWidget {
   final ServerService serverService;
 
-  /// Opens the page with every address and connected TV, which is also where
-  /// the presenter is stopped.
+  /// Opens the page with every address and connected TV.
   final VoidCallback onOpenPresenter;
 
   const LiveBar({
@@ -26,15 +28,35 @@ class LiveBar extends StatefulWidget {
 }
 
 class _LiveBarState extends State<LiveBar> {
-  bool _isStarting = false;
+  static const Duration _restTime = Duration(milliseconds: 800);
 
-  Future<void> _start() async {
-    setState(() => _isStarting = true);
-    await startPresenter(context, widget.serverService);
-    if (mounted) setState(() => _isStarting = false);
+  /// What the button just did, while it rests.
+  String? _pressed;
+  Timer? _restTimer;
+
+  @override
+  void dispose() {
+    _restTimer?.cancel();
+    super.dispose();
   }
 
-  void _clear() => widget.serverService.sendMessage('', 'text', null);
+  /// The button rests after each press, because it then does something else: a
+  /// double tap on Clear must not turn every screen off.
+  Future<void> _press(String label, Future<void> Function() action) async {
+    setState(() => _pressed = label);
+    try {
+      await action();
+    } finally {
+      if (mounted) {
+        _restTimer = Timer(_restTime, () => setState(() => _pressed = null));
+      }
+    }
+  }
+
+  Future<void> _start() => startPresenter(context, widget.serverService);
+
+  Future<void> _clear() async =>
+      widget.serverService.sendMessage('', 'text', null);
 
   /// A name for what is showing, or null if nothing is.
   String? _showing() {
@@ -58,11 +80,12 @@ class _LiveBarState extends State<LiveBar> {
         final server = widget.serverService;
         final colorScheme = Theme.of(context).colorScheme;
         final isOn = server.isRunning;
-        final isShowing = LiveSlideView.hasContent(server);
-        final buttonStyle = FilledButton.styleFrom(
-          minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-        );
+        final isClear = !LiveSlideView.hasContent(server);
+        final (label, action) = switch (isOn) {
+          false => ('Start', _start),
+          true when isClear => ('Stop', server.stopServer),
+          true => ('Clear', _clear),
+        };
 
         return Material(
           color: isOn
@@ -99,17 +122,23 @@ class _LiveBarState extends State<LiveBar> {
               ),
               Padding(
                 padding: const EdgeInsets.only(right: 12),
-                child: isOn
-                    ? FilledButton(
-                        onPressed: isShowing ? _clear : null,
-                        style: buttonStyle,
-                        child: const Text('Clear'),
-                      )
-                    : FilledButton(
-                        onPressed: _isStarting ? null : _start,
-                        style: buttonStyle,
-                        child: const Text('Start'),
-                      ),
+                child: FilledButton(
+                  onPressed: _pressed == null
+                      ? () => _press(label, action)
+                      : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    // Stop looks different, as it takes the place of Clear.
+                    backgroundColor: isOn && isClear
+                        ? colorScheme.surface
+                        : null,
+                    foregroundColor: isOn && isClear
+                        ? colorScheme.onSurface
+                        : null,
+                  ),
+                  child: Text(_pressed ?? label),
+                ),
               ),
             ],
           ),
