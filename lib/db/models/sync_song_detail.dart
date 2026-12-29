@@ -1,3 +1,5 @@
+import '../../utils/tanglish.dart';
+
 /// Represents a fully-fetched song detail record stored locally.
 /// Lyrics are extracted from the bucket cache array (field 'c').
 class SyncSongDetail {
@@ -16,6 +18,7 @@ class SyncSongDetail {
   Map<String, dynamic> toMap() => {
     'remote_id': remoteId,
     'title': title,
+    'tanglish': tanglishKey(title),
     'lyrics': lyrics,
     'synced_at': syncedAt.toIso8601String(),
   };

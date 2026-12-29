@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import '../utils/tanglish.dart';
 import 'models/song.dart';
 import 'models/song_list.dart';
 import 'models/sync_song_detail.dart';
@@ -23,9 +25,10 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
+      onOpen: _refreshTanglish,
     );
   }
 
@@ -77,6 +80,9 @@ class DatabaseHelper {
 
     // Bible verse history (version 3, normalized in version 5)
     await _createBibleHistoryTable(db);
+
+    // Version 7
+    await _addTanglishColumns(db);
   }
 
   /// Called when an existing database is opened with a higher version number.
@@ -99,7 +105,59 @@ class DatabaseHelper {
         whereArgs: ['Luke'],
       );
     }
+    if (oldVersion < 7) {
+      await _addTanglishColumns(db);
+    }
   }
+
+  /// For the [tanglishKey] of each title. `toMap()` fills it in for new songs
+  /// and [_refreshTanglish] for the ones already there.
+  Future<void> _addTanglishColumns(Database db) async {
+    await db.execute('ALTER TABLE songs ADD COLUMN tanglish TEXT');
+    await db.execute('ALTER TABLE sync_song_detail ADD COLUMN tanglish TEXT');
+  }
+
+  /// Makes every saved [tanglishKey] again if the rules behind them are not the
+  /// ones they were made with, or if there are none yet.
+  Future<void> _refreshTanglish(Database db) async {
+    const versionKey = 'tanglish_version';
+    final saved = await db.query(
+      'sync_meta',
+      where: 'key = ?',
+      whereArgs: [versionKey],
+    );
+    if (saved.isNotEmpty && saved.first['value'] == '$kTanglishVersion') return;
+
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final (table, id) in [
+        ('songs', 'id'),
+        ('sync_song_detail', 'remote_id'),
+      ]) {
+        final rows = await txn.query(table, columns: [id, 'title']);
+        final titles = [for (final row in rows) row['title'] as String];
+        // Off the main isolate, as there are thousands.
+        final keys = await compute(_tanglishKeys, titles);
+        for (final (index, row) in rows.indexed) {
+          batch.update(
+            table,
+            {'tanglish': keys[index]},
+            where: '$id = ?',
+            whereArgs: [row[id]],
+          );
+        }
+      }
+      batch.insert('sync_meta', {
+        'key': versionKey,
+        'value': '$kTanglishVersion',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await batch.commit(noResult: true);
+    });
+  }
+
+  static List<String> _tanglishKeys(List<String> titles) => [
+    for (final title in titles) tanglishKey(title),
+  ];
 
   /// Creates the three sync-related tables.
   Future<void> _createSyncTables(Database db) async {
@@ -182,12 +240,21 @@ class DatabaseHelper {
     return created;
   }
 
-  Future<List<Song>> searchSongsByTitle(String title) async {
+  /// Songs with [title] in their title or, if given, [tanglish] in their
+  /// [tanglishKey].
+  Future<List<Song>> searchSongsByTitle(
+    String title, {
+    String? tanglish,
+  }) async {
     final db = await database;
     final result = await db.query(
       'songs',
-      where: 'LOWER(title) LIKE ?',
-      whereArgs: ['%${title.toLowerCase()}%'],
+      where:
+          'LOWER(title) LIKE ?${tanglish == null ? '' : ' OR tanglish LIKE ?'}',
+      whereArgs: [
+        '%${title.toLowerCase()}%',
+        if (tanglish != null) '%$tanglish%',
+      ],
     );
     return result.map((json) => Song.fromMap(json)).toList();
   }
@@ -609,18 +676,25 @@ class DatabaseHelper {
 
   /// Returns only remote_id + title for songs starting with [letter].
   /// Much lighter than loading full lyrics — use this for list views.
-  /// Optionally pass [search] to do a SQL-level title filter.
+  /// Optionally pass [search] to do a SQL-level title filter, which also reads
+  /// Tanglish. An empty [letter] is every song.
   Future<List<({String remoteId, String title})>>
   getSyncedSongTitlesByFirstLetter(String letter, {String? search}) async {
     final db = await database;
     final hasSearch = search != null && search.isNotEmpty;
+    final tanglish = hasSearch ? tanglishQuery(search) : null;
     final rows = await db.query(
       'sync_song_detail',
       columns: ['remote_id', 'title'],
       where: hasSearch
-          ? 'title LIKE ? AND LOWER(title) LIKE ?'
+          ? 'title LIKE ? AND (LOWER(title) LIKE ?'
+                '${tanglish == null ? '' : ' OR tanglish LIKE ?'})'
           : 'title LIKE ?',
-      whereArgs: ['$letter%', if (hasSearch) '%${search.toLowerCase()}%'],
+      whereArgs: [
+        '$letter%',
+        if (hasSearch) '%${search.toLowerCase()}%',
+        if (tanglish != null) '%$tanglish%',
+      ],
       orderBy: 'title ASC',
     );
     return rows
@@ -644,14 +718,17 @@ class DatabaseHelper {
     return SyncSongDetail.fromMap(rows.first);
   }
 
-  /// Synced songs with [query] in the title or lyrics: titles that start with
-  /// it first, then other titles, then lyrics. Reads no lyrics into memory, so
-  /// it can run as the user types.
+  /// Synced songs with [query] in the title or lyrics, or in the title as
+  /// Tanglish: titles that start with it first, then other titles, then lyrics.
+  /// Reads no lyrics into memory, so it can run as the user types.
+  ///
+  /// At most [limit] songs, or all of them if it is null.
   Future<List<({String remoteId, String title})>> searchSyncedSongTitles(
     String query, {
-    int limit = 30,
+    int? limit = 30,
   }) async {
     final db = await database;
+    final tanglish = tanglishQuery(query);
     final escaped = query.replaceAllMapped(
       RegExp(r'[\\%_]'),
       (match) => '\\${match[0]}',
@@ -662,12 +739,21 @@ class DatabaseHelper {
       '''
       SELECT remote_id, title FROM sync_song_detail
       WHERE title LIKE ? ESCAPE '\\' OR lyrics LIKE ? ESCAPE '\\'
+            ${tanglish == null ? '' : 'OR tanglish LIKE ?'}
       ORDER BY title LIKE ? ESCAPE '\\' DESC,
                title LIKE ? ESCAPE '\\' DESC,
+               ${tanglish == null ? '' : 'tanglish LIKE ? DESC, tanglish LIKE ? DESC,'}
                title ASC
-      LIMIT $limit
+      LIMIT ${limit ?? -1}
     ''',
-      [contains, contains, starts, contains],
+      [
+        contains,
+        contains,
+        if (tanglish != null) '%$tanglish%',
+        starts,
+        contains,
+        if (tanglish != null) ...['$tanglish%', '%$tanglish%'],
+      ],
     );
     return [
       for (final row in rows)

@@ -12,14 +12,13 @@ import 'package:church_presenter/views/features/home/widgets/live_slide_view.dar
 import 'package:church_presenter/views/features/home_screen.dart';
 import 'package:church_presenter/views/features/presenter/screens/presenter_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 
+import 'support/fake_database.dart';
 import 'support/fake_server.dart';
 
 /// Any overflow fails a widget test, so opening the screen checks that it fits.
@@ -31,60 +30,9 @@ void main() {
     'tablet': Size(820, 1180),
     'desktop': Size(1280, 800),
   };
-  const song = 'ஏகமாய் துதித்திடுவோம்';
 
   late FakeServer server;
   late CelebrationService celebrations;
-
-  /// Answers for the database, by the table each query reads.
-  Object? answer(MethodCall call) {
-    if (call.method == 'getDatabasesPath') return '/tmp';
-    if (call.method == 'openDatabase') return {'id': 1};
-    if (call.method == 'insert') return 1;
-    if (call.method != 'query') return null;
-
-    final arguments = call.arguments as Map;
-    final sql = arguments['sql'] as String;
-    Map<String, Object> rows(List<String> columns, List<List<Object>> rows) => {
-      'columns': columns,
-      'rows': rows,
-    };
-    if (sql.contains('user_version')) {
-      return rows(
-        ['user_version'],
-        [
-          [6],
-        ],
-      );
-    }
-    if (sql.contains('COUNT(*)')) {
-      return rows(
-        ['cnt'],
-        [
-          [5444],
-        ],
-      );
-    }
-    if (sql.contains('GROUP BY bookEnglish')) {
-      return rows(
-        ['bookEnglish', 'bookTamil', 'chapter', 'verseNumber'],
-        [
-          ['Psalms', 'சங்கீதம்', 118, 24],
-          ['John', 'யோவான்', 3, 16],
-        ],
-      );
-    }
-    if (sql.contains('sync_song_detail')) {
-      final wanted = (arguments['arguments'] as List).first as String;
-      return rows(
-        ['remote_id', 'title'],
-        [
-          if (song.contains(wanted.replaceAll('%', ''))) ['7', song],
-        ],
-      );
-    }
-    return rows([], []);
-  }
 
   setUp(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -96,12 +44,7 @@ void main() {
       buildNumber: '3',
       buildSignature: '',
     );
-    databaseFactory = databaseFactorySqflitePlugin;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('com.tekartik.sqflite'),
-          (call) async => answer(call),
-        );
+    fakeDatabase();
     server = FakeServer();
   });
 
@@ -285,8 +228,13 @@ void main() {
     await search(tester, 'psalm 23:99');
     expect(find.text('Psalms 23'), findsOneWidget);
 
+    for (final query in ['ekamaai', 'egamai thuthi']) {
+      await search(tester, query);
+      expect(find.text(kFakeSong), findsOneWidget, reason: query);
+    }
+
     await search(tester, 'ஏகமாய்');
-    expect(find.text(song), findsOneWidget);
+    expect(find.text(kFakeSong), findsOneWidget);
 
     // Back closes the search and keeps the app open.
     await tester.binding.handlePopRoute();

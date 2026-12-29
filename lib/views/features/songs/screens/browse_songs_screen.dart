@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../db/database_helper.dart';
@@ -56,8 +58,8 @@ const List<String> _kTamilAlphabet = [
 // ---------------------------------------------------------------------------
 
 /// Opened by the Songs tile: a responsive grid of Tamil letters for the synced
-/// song library; tapping one opens [SongsByLetterScreen]. Lists, web search and
-/// sync are in [SongsSideBar].
+/// song library; tapping one opens [SongsByLetterScreen], and so does the search
+/// box above them. Lists, web search and sync are in [SongsSideBar].
 class BrowseSongsScreen extends StatefulWidget {
   const BrowseSongsScreen({super.key});
 
@@ -138,6 +140,7 @@ class _BrowseSongsScreenState extends State<BrowseSongsScreen> {
     );
     final letters = _LetterGrid(
       onLetter: (letter) => _open(SongsByLetterScreen(letter: letter)),
+      onSearch: () => _open(const SongsByLetterScreen.all()),
     );
 
     return Scaffold(
@@ -179,8 +182,9 @@ class _BrowseSongsScreenState extends State<BrowseSongsScreen> {
 }
 
 class _LetterGrid extends StatelessWidget {
-  const _LetterGrid({required this.onLetter});
+  const _LetterGrid({required this.onLetter, required this.onSearch});
   final ValueChanged<String> onLetter;
+  final VoidCallback onSearch;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +194,18 @@ class _LetterGrid extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Only looks like a search box: typing happens on the page it opens.
+          TextField(
+            readOnly: true,
+            canRequestFocus: false,
+            onTap: onSearch,
+            decoration: searchInputDecoration(
+              hintText: _kSearchAllHint,
+              hasValue: false,
+              onClear: () {},
+            ),
+          ),
+          const SizedBox(height: 16),
           Text(
             'Select a letter to browse Tamil songs',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -260,11 +276,15 @@ class _LetterTile extends StatelessWidget {
 // SongsByLetterScreen — lightweight title-only list
 // ---------------------------------------------------------------------------
 
-/// Shows all synced songs whose title starts with [letter].
+const String _kSearchAllHint = 'Tamil, Tanglish or a line of the song';
+
+/// Shows all synced songs whose title starts with [letter], or searches every
+/// synced song if it is empty.
 /// Only `remote_id` + `title` are loaded into the list — no lyrics.
 /// Tapping a song fetches its full detail on demand, then opens [ViewSongScreen].
 class SongsByLetterScreen extends StatefulWidget {
   const SongsByLetterScreen({super.key, required this.letter});
+  const SongsByLetterScreen.all({super.key}) : letter = '';
   final String letter;
 
   @override
@@ -274,6 +294,8 @@ class SongsByLetterScreen extends StatefulWidget {
 class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
   final DatabaseHelper _db = DatabaseHelper.instance;
   final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _typingTimer;
+  String _search = '';
 
   List<({String remoteId, String title})> _songs = [];
   bool _isLoading = true;
@@ -288,26 +310,37 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
 
   @override
   void dispose() {
+    _typingTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadTitles({String? search}) async {
-    setState(() => _isLoading = true);
-    final rows = await _db.getSyncedSongTitlesByFirstLetter(
-      widget.letter,
-      search: (search == null || search.isEmpty) ? null : search,
-    );
-    if (mounted) {
-      setState(() {
-        _songs = rows;
-        _isLoading = false;
-      });
-    }
+  bool get _isAll => widget.letter.isEmpty;
+
+  /// The songs already listed stay until the new ones are here.
+  Future<void> _loadTitles() async {
+    final search = _search;
+    final rows = _isAll && search.isNotEmpty
+        ? await _db.searchSyncedSongTitles(search, limit: null)
+        : await _db.getSyncedSongTitlesByFirstLetter(
+            widget.letter,
+            search: search,
+          );
+    // The user may have typed on in the meantime.
+    if (!mounted || search != _search) return;
+    setState(() {
+      _songs = rows;
+      _isLoading = false;
+    });
   }
 
+  /// Also called when only the cursor moves.
   void _onSearchChanged() {
-    _loadTitles(search: _searchCtrl.text.trim());
+    final search = _searchCtrl.text.trim();
+    if (search == _search) return;
+    setState(() => _search = search);
+    _typingTimer?.cancel();
+    _typingTimer = Timer(const Duration(milliseconds: 200), _loadTitles);
   }
 
   Future<void> _openSong(String remoteId, String title) async {
@@ -340,7 +373,7 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Songs — ${widget.letter}'),
+        title: Text(_isAll ? 'Search Songs' : 'Songs — ${widget.letter}'),
         centerTitle: true,
         actions: [
           IconButton(
@@ -357,8 +390,12 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchCtrl,
+              autofocus: _isAll,
+              autocorrect: false,
               decoration: searchInputDecoration(
-                hintText: 'Search in "${widget.letter}" songs…',
+                hintText: _isAll
+                    ? _kSearchAllHint
+                    : 'Search in "${widget.letter}" songs…',
                 hasValue: _searchCtrl.text.isNotEmpty,
                 onClear: _searchCtrl.clear,
               ),
@@ -372,7 +409,9 @@ class _SongsByLetterScreenState extends State<SongsByLetterScreen> {
                 : _songs.isEmpty
                 ? MessageView(
                     icon: HugeIcons.strokeRoundedMusicNoteSquare01,
-                    title: 'No songs found for "${widget.letter}"',
+                    title: _isAll
+                        ? 'No songs found'
+                        : 'No songs found for "${widget.letter}"',
                     subtitle: 'Sync songs first from the Sync Songs page.',
                     action: FilledButton.icon(
                       onPressed: () =>

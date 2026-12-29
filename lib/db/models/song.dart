@@ -1,3 +1,5 @@
+import '../../utils/tanglish.dart';
+
 class Song {
   final int? id;
   final String title;
@@ -18,6 +20,7 @@ class Song {
     return {
       'id': id,
       'title': title,
+      'tanglish': tanglishKey(title),
       'content': content,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),

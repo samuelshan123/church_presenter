@@ -6,6 +6,7 @@ import '../db/models/bible_verse.dart';
 import '../db/models/song.dart';
 import '../models/bible_language.dart';
 import '../utils/bible_reference.dart';
+import '../utils/tanglish.dart';
 import 'bible_service.dart';
 
 typedef FoundVerse = ({BibleBook book, BibleVerse verse});
@@ -76,7 +77,11 @@ class QuickSearchService {
       }
     }
 
-    final own = await _read(() => _db.searchSongsByTitle(text)) ?? [];
+    final own =
+        await _read(
+          () => _db.searchSongsByTitle(text, tanglish: tanglishQuery(text)),
+        ) ??
+        [];
     final synced = await _read(() => _db.searchSyncedSongTitles(text)) ?? [];
     // Adding a synced song to a list makes a copy among the user's own songs.
     final ownTitles = {for (final song in own) song.title};

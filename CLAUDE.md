@@ -20,7 +20,7 @@ fvm flutter test test/some_test.dart --plain-name "test name"   # run a single t
 fvm flutter build apk / ios / macos / web   # platform builds
 ```
 
-There is no CI for the app, and `test/` covers only the home screen, Bible references, celebrations, background presets, the Songs side bar and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
+There is no CI for the app, and `test/` covers only the home screen, Bible references, celebrations, background presets, the Songs side bar and search, Tanglish spellings and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
 
 ## Architecture
 
@@ -51,7 +51,7 @@ There is no CI for the app, and `test/` covers only the home screen, Bible refer
 `lib/views/features/home_screen.dart`, with its widgets in `lib/views/features/home/widgets/`: a search box, then the tools and recent verses (side by side from 600px wide), with `LiveBar` along the bottom: a small picture and the name of what displays show, and one button that is Start, Clear or, once nothing is showing, Stop. Tapping the rest of it opens Presenter, which has the addresses.
 
 - `LiveSlideView` is a small Flutter copy of `renderPayload()` in `index.html`; change both together. Celebrations come from `CelebrationService.liveSlide`, the slide as it was presented rather than as it has been edited since.
-- `QuickSearchService` backs the search box. `parseBibleReference()` and `matchBibleBooks()` (`lib/utils/bible_reference.dart`) read "John 3:16" or "யோவான் 3" in either language; songs match on title or lyrics. A verse has a Show button, but a song only opens, because it has to be stepped through.
+- `QuickSearchService` backs the search box. `parseBibleReference()` and `matchBibleBooks()` (`lib/utils/bible_reference.dart`) read "John 3:16" or "யோவான் 3" in either language; songs match on title, Tanglish title or lyrics. A verse has a Show button, but a song only opens, because it has to be stepped through.
 - `sqflite` has no Windows or Linux support, so there is no database on those. `QuickSearchService` treats that as "nothing found", so Bible search and presenting still work.
 - `ServerService` notifies when a display connects as well as when one leaves, which the "Live on 2 screens" label relies on.
 
@@ -83,7 +83,7 @@ Picked images go through `ImageCompressionService` before being stored or served
 
 ### Persistence: SQLite (structured data) + SharedPreferences (settings)
 
-- `DatabaseHelper` (`lib/db/database_helper.dart`) is a singleton wrapping `sqflite`. Schema is managed via `onCreate`/`onUpgrade` with a manually incremented `version` (currently 6) — when changing schema, add an `if (oldVersion < N)` branch in `_upgradeDB` rather than editing existing migration steps, and bump `version`. Existing installs never re-run `onCreate`, so any table added there needs a matching migration branch.
+- `DatabaseHelper` (`lib/db/database_helper.dart`) is a singleton wrapping `sqflite`. Schema is managed via `onCreate`/`onUpgrade` with a manually incremented `version` (currently 7) — when changing schema, add an `if (oldVersion < N)` branch in `_upgradeDB` rather than editing existing migration steps, and bump `version`. Existing installs never re-run `onCreate`, so any table added there needs a matching migration branch.
 - Tables: `songs`, `song_lists`, `list_songs` (many-to-many join), `bible_verse_history`, plus the sync tables below.
 - Simple user preferences (presenter colors/fonts, background image path/display type, theme) live in `SharedPreferences` via each respective `ChangeNotifier` service, not in SQLite.
 
@@ -94,6 +94,15 @@ Tamil Christian song lyrics are pulled from a static CDN (`SongSyncService`, `li
 - Full lyrics live in per-bucket blobs at `/caches/{sha256(bucketNumber)}.cs.song`, each a gzip+base64-encoded JSON map keyed by `id % 50`.
 - `SongSyncController` (`lib/controllers/song_sync_controller.dart`) orchestrates: fetch index → diff against local `sync_song_detail` → compute only the missing buckets → fetch and upsert, exposing progress via `SyncStatus`/`SyncStats` for the UI. Sync is resumable/idempotent — only missing songs are re-fetched, and only the `sync_meta.last_synced_at` timestamp is written on a fully successful run.
 - These CDN-synced songs are read-only reference content, separate from user-authored songs in the `songs` table.
+
+### Tanglish search
+
+The CDN has Tamil titles only, so `tanglishKey()` (`lib/utils/tanglish.dart`) makes a simplified sound spelling for both the title and what the user types: "kanneer", "kannir" and கண்ணீர் all give "kanir". It is only for matching, never for showing.
+
+- The key of every title is saved in the `tanglish` column of `songs` and `sync_song_detail`. `toMap()` in both models fills it in, so any new way of saving a song must go through it.
+- When the letters or rules change, raise `kTanglishVersion`: `DatabaseHelper` then makes all the saved keys again the next time the app opens. No schema change is needed.
+- Prefer rules that add a letter to ones that drop it: half a word has to match while it is being typed. Add the spelling that prompted a rule to `test/tanglish_test.dart`.
+- `tanglishQuery()` is null for Tamil letters and numbers, which keeps "John 3:16" from finding songs.
 
 ### Web song import (scraping, separate from CDN sync)
 
