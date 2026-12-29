@@ -24,4 +24,10 @@ class FakeServer extends ServerService {
     notifyListeners();
     return running;
   }
+
+  @override
+  Future<void> stopServer() async {
+    running = false;
+    notifyListeners();
+  }
 }

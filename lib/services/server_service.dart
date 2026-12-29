@@ -138,6 +138,7 @@ class ServerService extends ChangeNotifier {
         // reconnects mid-service restores the live slide and any drawing on it
         // instead of dropping back to a blank text screen.
         socket.sink.add(jsonEncode(currentPayload));
+        notifyListeners();
 
         // Remove client on disconnect
         socket.stream.listen(

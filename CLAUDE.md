@@ -15,12 +15,12 @@ fvm flutter pub get                 # install dependencies
 fvm flutter run                     # run on a connected device/simulator
 fvm flutter run -d macos            # run on a specific platform
 fvm flutter analyze                 # static analysis (uses analysis_options.yaml -> flutter_lints)
-fvm flutter test                    # run tests (test/ covers celebrations, presets and shared sheets)
+fvm flutter test                    # run tests (test/ covers the home screen, celebrations, presets and shared sheets)
 fvm flutter test test/some_test.dart --plain-name "test name"   # run a single test
 fvm flutter build apk / ios / macos / web   # platform builds
 ```
 
-There is no CI for the app, and `test/` covers only celebrations, background presets and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
+There is no CI for the app, and `test/` covers only the home screen, Bible references, celebrations, background presets, the Songs side bar and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
 
 ## Architecture
 
@@ -45,6 +45,15 @@ There is no CI for the app, and `test/` covers only celebrations, background pre
 - **Second screen (HDMI / USB-C / AirPlay):** native code puts the display page full-screen on an attached screen instead of mirroring the controller — `ios/Runner/ExternalDisplay.swift` (external-display scene roles in `Info.plist`) and `android/.../ExternalDisplayController.kt` (an Android `Presentation`). Each loads `http://127.0.0.1:8901/`, shows a waiting page until the server is up, and `ExternalDisplayService` starts the server when a screen connects.
 - **Google Cast (Chromecast / Google TV):** `CastService` (`lib/services/cast_service.dart`, `flutter_chrome_cast`, Android/iOS only). The receiver is `index.html?mode=cast`, hosted on GitHub Pages by `.github/workflows/cast-receiver.yml`. That HTTPS page may not open the controller's plain-HTTP WebSocket or `/api/image` URLs, so `CastService` subscribes to `ServerService.addPayloadListener` and relays each payload over the Cast namespace instead: `state` (the normal payload, image paths swapped for asset ids), `asset` (images downscaled to 1920px, base64, sent once per session), and `part` (any message over the ~64KB Cast limit, split). The receiver sends `ready` when it (re)loads, which makes the sender resend everything. Settings live in `lib/config/cast_config.dart`; the Cast button stays hidden until `kCastReceiverAppId` is set. The message contract therefore has *two* transports — keep `renderPayload()` in `index.html` transport-agnostic.
 - **iOS Cast SDK pin:** `flutter_chrome_cast` 1.5.x declares iOS 15, but SwiftPM resolves `SRGSSR/google-cast-sdk` to the newest release, and 4.8.6+ requires iOS 16. `Package.resolved` (both copies under `ios/`) pins 4.8.4, the last iOS 15 release — don't let Xcode "update to latest" there unless the iOS minimum is raised to 16.
+
+### Home screen
+
+`lib/views/features/home_screen.dart`, with its widgets in `lib/views/features/home/widgets/`: a search box, then `LiveCard` (what displays show, Clear, Start/Stop), then the tools and recent verses. From 600px wide the live card sits beside the rest.
+
+- `LiveSlideView` is a small Flutter copy of `renderPayload()` in `index.html`; change both together. Celebrations come from `CelebrationService.liveSlide`, the slide as it was presented rather than as it has been edited since.
+- `QuickSearchService` backs the search box. `parseBibleReference()` and `matchBibleBooks()` (`lib/utils/bible_reference.dart`) read "John 3:16" or "யோவான் 3" in either language; songs match on title or lyrics. A verse has a Show button, but a song only opens, because it has to be stepped through.
+- `sqflite` has no Windows or Linux support, so there is no database on those. `QuickSearchService` treats that as "nothing found", so Bible search and presenting still work.
+- `ServerService` notifies when a display connects as well as when one leaves, which the "Live on 2 screens" label relies on.
 
 ### Celebrations and background presets
 

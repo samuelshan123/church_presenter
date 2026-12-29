@@ -418,6 +418,18 @@ class DatabaseHelper {
     return db.query('bible_verse_history', orderBy: 'id DESC');
   }
 
+  /// The last [limit] different verses, most recent first.
+  Future<List<Map<String, dynamic>>> getRecentBibleVerses(int limit) async {
+    final db = await database;
+    return db.query(
+      'bible_verse_history',
+      columns: ['bookEnglish', 'bookTamil', 'chapter', 'verseNumber'],
+      groupBy: 'bookEnglish, chapter, verseNumber',
+      orderBy: 'MAX(id) DESC',
+      limit: limit,
+    );
+  }
+
   Future<void> clearBibleHistory() async {
     final db = await database;
     await db.delete('bible_verse_history');
@@ -621,6 +633,37 @@ class DatabaseHelper {
     );
     if (rows.isEmpty) return null;
     return SyncSongDetail.fromMap(rows.first);
+  }
+
+  /// Synced songs with [query] in the title or lyrics: titles that start with
+  /// it first, then other titles, then lyrics. Reads no lyrics into memory, so
+  /// it can run as the user types.
+  Future<List<({String remoteId, String title})>> searchSyncedSongTitles(
+    String query, {
+    int limit = 30,
+  }) async {
+    final db = await database;
+    final escaped = query.replaceAllMapped(
+      RegExp(r'[\\%_]'),
+      (match) => '\\${match[0]}',
+    );
+    final starts = '$escaped%';
+    final contains = '%$escaped%';
+    final rows = await db.rawQuery(
+      '''
+      SELECT remote_id, title FROM sync_song_detail
+      WHERE title LIKE ? ESCAPE '\\' OR lyrics LIKE ? ESCAPE '\\'
+      ORDER BY title LIKE ? ESCAPE '\\' DESC,
+               title LIKE ? ESCAPE '\\' DESC,
+               title ASC
+      LIMIT $limit
+    ''',
+      [contains, contains, starts, contains],
+    );
+    return [
+      for (final row in rows)
+        (remoteId: row['remote_id'] as String, title: row['title'] as String),
+    ];
   }
 
   /// Full-text search across title and lyrics in synced songs.

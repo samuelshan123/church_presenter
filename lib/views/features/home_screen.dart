@@ -1,22 +1,38 @@
-import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/bible_language.dart';
+import '../../services/bible_language_service.dart';
+import '../../services/bible_service.dart';
 import '../../services/presenter_config_service.dart';
+import '../../services/quick_search_service.dart';
 import '../../services/server_service.dart';
 import '../../services/theme_service.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/cast_button.dart';
-import '../widgets/grid_card_widget.dart';
+import '../widgets/message_view.dart';
+import '../widgets/search_input_decoration.dart';
+import '../widgets/start_presenter.dart';
 import 'backgrounds/screens/background_screen.dart';
 import 'bible/screens/bible_index_screen.dart';
+import 'bible/screens/bible_view_book_screen.dart';
 import 'canvas/screens/canvas_screen.dart';
 import 'celebrations/screens/celebrations_screen.dart';
+import 'home/widgets/home_tools.dart';
+import 'home/widgets/live_card.dart';
+import 'home/widgets/verse_tile.dart';
 import 'present-image/screens/present_image_screen.dart';
 import 'presenter/screens/presenter_screen.dart';
 import 'settings_screen.dart';
 import 'songs/screens/browse_songs_screen.dart';
-import 'package:hugeicons/hugeicons.dart';
-import '../widgets/app_icon.dart';
+import 'songs/screens/view_song_screen.dart';
 
+/// Search on top, then what the displays are showing, then the way into
+/// everything else. Typing replaces all but the search box with results.
 class HomeScreen extends StatefulWidget {
   final ThemeService themeService;
   final ServerService serverService;
@@ -34,12 +50,49 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const Duration _typingPause = Duration(milliseconds: 200);
+
+  final BibleService _bibleService = BibleService();
+  late final QuickSearchService _quickSearch = QuickSearchService(
+    bibleService: _bibleService,
+  );
+
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  Timer? _typingTimer;
+  String _query = '';
+
+  /// Null until the first search finishes, then kept while the next one runs.
+  QuickSearchResults? _results;
+
   String? _versionLabel;
+  int? _songCount;
+  List<FoundVerse> _recentVerses = [];
+  BibleLanguage? _language;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
+  }
+
+  /// Runs before the first build and when the Bible language changes.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = context.watch<BibleLanguageService>().language;
+    if (language == _language) return;
+    _language = language;
+    _loadContent();
+    _runSearch();
+  }
+
+  @override
+  void dispose() {
+    _typingTimer?.cancel();
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _loadVersion() async {
@@ -50,249 +103,353 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  Future<void> _loadContent() async {
+    final language = _language!;
+    final (verses, songCount) = await (
+      _quickSearch.recentVerses(language),
+      _quickSearch.songCount(),
+    ).wait;
+    if (!mounted || language != _language) return;
+    setState(() {
+      _recentVerses = verses;
+      _songCount = songCount;
+    });
+  }
+
+  // ---------------------------------------------------------------- search
+
+  void _onQueryChanged(String query) {
+    setState(() => _query = query.trim());
+    _typingTimer?.cancel();
+    _typingTimer = Timer(_typingPause, _runSearch);
+  }
+
+  Future<void> _runSearch() async {
+    final query = _query;
+    final language = _language!;
+    if (query.isEmpty) return;
+    final results = await _quickSearch.search(query, language);
+    // The user has typed on, or switched language, in the meantime.
+    if (!mounted || query != _query || language != _language) return;
+    setState(() => _results = results);
+  }
+
+  void _clearSearch() {
+    _typingTimer?.cancel();
+    _searchController.clear();
+    _searchFocus.unfocus();
+    setState(() {
+      _query = '';
+      _results = null;
+    });
+  }
+
+  // --------------------------------------------------------------- opening
+
+  /// Any page can add songs or verses, so those are read again afterwards.
+  Future<void> _open(Widget page) async {
+    // Or the keyboard would come back along with this screen.
+    _searchFocus.unfocus();
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+    if (mounted) await _loadContent();
+  }
+
+  void _openPresenter() =>
+      _open(PresenterScreen(serverService: widget.serverService));
+
+  void _openPlace(FoundPlace place, {int? verseNumber}) => _open(
+    BibleViewBookScreen(
+      book: place.book,
+      bibleService: _bibleService,
+      serverService: widget.serverService,
+      initialChapter: place.chapter ?? 1,
+      initialVerseNumber: verseNumber,
+    ),
+  );
+
+  void _openVerse(FoundVerse found) => _openPlace((
+    book: found.book,
+    chapter: found.verse.chapter,
+  ), verseNumber: found.verse.verseNumber);
+
+  Future<void> _openSong(FoundSong found) async {
+    final song = await _quickSearch.load(found);
+    if (!mounted) return;
+    await _open(
+      ViewSongScreen(song: song, serverService: widget.serverService),
+    );
+  }
+
+  // ------------------------------------------------------------ presenting
+
+  String _referenceFor(FoundVerse found) =>
+      '${found.book.nameIn(_language!)} '
+      '${found.verse.chapter}:${found.verse.verseNumber}';
+
+  bool _isLive(FoundVerse found) {
+    final server = widget.serverService;
+    final slide = server.currentSlide;
+    return server.isRunning &&
+        slide.type == 'bible' &&
+        slide.content == found.verse.verseText &&
+        slide.metadata?['book'] == _referenceFor(found);
+  }
+
+  /// The recent verses keep their order until the user comes back to this
+  /// screen, so the buttons don't move while they are being tapped.
+  Future<void> _showVerse(FoundVerse found) async {
+    _searchFocus.unfocus();
+    if (!await startPresenter(context, widget.serverService)) return;
+    widget.serverService.sendMessage(found.verse.verseText, 'bible', {
+      'book': _referenceFor(found),
+    });
+    await _quickSearch.remember(found);
+  }
+
+  // ---------------------------------------------------------------- layout
+
   @override
   Widget build(BuildContext context) {
-    final themeService = widget.themeService;
-    final serverService = widget.serverService;
-    final presenterConfig = widget.presenterConfig;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final actions = [
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedMusicNote01,
-        title: 'Songs',
-        color: Colors.purple,
-        destinationBuilder: (_) => const BrowseSongsScreen(),
-      ),
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedBookOpenText,
-        title: 'Bible',
-        color: Colors.blue,
-        destinationBuilder: (_) =>
-            BibleIndexScreen(serverService: serverService),
-      ),
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedAlbum02,
-        title: 'Present Images',
-        color: Colors.green,
-        destinationBuilder: (_) =>
-            PresentImageScreen(serverService: serverService),
-      ),
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedCanvas,
-        title: 'Canvas',
-        color: Colors.pink,
-        destinationBuilder: (_) => CanvasScreen(serverService: serverService),
-      ),
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedParty,
-        title: 'Celebrations',
-        color: Colors.deepOrange,
-        destinationBuilder: (_) =>
-            CelebrationsScreen(serverService: serverService),
-      ),
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedImage02,
-        title: 'Set Background',
-        color: Colors.teal,
-        destinationBuilder: (_) =>
-            BackgroundScreen(serverService: serverService),
-      ),
-      _HomeAction(
-        icon: HugeIcons.strokeRoundedPresentation01,
-        title: 'Presenter',
-        color: Colors.orange,
-        destinationBuilder: (_) =>
-            PresenterScreen(serverService: serverService),
-      ),
-    ];
+    return PopScope(
+      // Back leaves the search before it leaves the app.
+      canPop: _query.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _clearSearch();
+      },
+      child: Scaffold(
+        appBar: _buildAppBar(),
+        // The lists add the bottom inset themselves, to scroll behind it.
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final liveCard = LiveCard(
+                serverService: widget.serverService,
+                onOpenPresenter: _openPresenter,
+              );
+              if (width < 600) return _buildColumn(liveCard: liveCard);
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Church Presenter'),
-              if (_versionLabel != null)
-                Text(
-                  _versionLabel!,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurface.withValues(alpha: 0.6),
+              // Beside the rest there is room to keep it in view.
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _buildColumn()),
+                  SizedBox(
+                    width: (width * 0.45).clamp(270, 560),
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(0, 8, 16, _bottomSpace),
+                      child: liveCard,
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        centerTitle: true,
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colorScheme.primary.withValues(alpha: 0.18),
-                colorScheme.secondary.withValues(alpha: 0.10),
-                colorScheme.surface.withValues(alpha: 0.0),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          const CastButton(),
-          IconButton(
-            icon: AppIcon(HugeIcons.strokeRoundedSettings02),
-            tooltip: 'Settings',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => SettingsScreen(
-                    themeService: themeService,
-                    presenterConfig: presenterConfig,
-                  ),
-                ),
+                ],
               );
             },
           ),
-        ],
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              colorScheme.primary.withValues(alpha: 0.10),
-              colorScheme.secondary.withValues(alpha: 0.06),
-              colorScheme.surface,
-            ],
-          ),
         ),
-        child: Stack(
+      ),
+    );
+  }
+
+  AppBar _buildAppBar() {
+    final theme = Theme.of(context);
+    return AppBar(
+      centerTitle: false,
+      // Keeps its colour while the list scrolls: the search box between them
+      // doesn't change either.
+      backgroundColor: theme.colorScheme.surface,
+      scrolledUnderElevation: 0,
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Positioned(
-              top: -120,
-              right: -40,
-              child: _GlowOrb(
-                color: Colors.orange.withValues(alpha: 0.14),
-                size: 240,
+            const Text('Church Presenter'),
+            if (_versionLabel case final version?)
+              Text(
+                version,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            Positioned(
-              top: 120,
-              left: -70,
-              child: _GlowOrb(
-                color: colorScheme.primary.withValues(alpha: 0.12),
-                size: 180,
-              ),
-            ),
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final isSmallScreen = width < 600;
-                  final horizontalPadding = isSmallScreen ? 16.0 : 24.0;
-                  final crossAxisCount = width >= 1100
-                      ? 4
-                      : width >= 760
-                      ? 3
-                      : 2; // always at least 2 columns
-                  // Card height follows its content (icon box, title, footer)
-                  // rather than the column width, so cards don't balloon into
-                  // empty space on wide phones and still fit larger text.
-                  final textScaler = MediaQuery.textScalerOf(context);
-                  final cardExtent = isSmallScreen
-                      ? 116 + textScaler.scale(52)
-                      : 140 + textScaler.scale(58);
-                  return CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          16,
-                          horizontalPadding,
-                          24,
-                        ),
-                        sliver: SliverGrid(
-                          delegate: SliverChildBuilderDelegate((
-                            context,
-                            index,
-                          ) {
-                            final action = actions[index];
-                            return GridCardWidget(
-                              icon: action.icon,
-                              title: action.title,
-                              iconColor: action.color,
-                              compact: isSmallScreen,
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: action.destinationBuilder,
-                                  ),
-                                );
-                              },
-                            );
-                          }, childCount: actions.length),
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: crossAxisCount,
-                                crossAxisSpacing: 16,
-                                mainAxisSpacing: 16,
-                                mainAxisExtent: cardExtent,
-                              ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
           ],
         ),
       ),
+      actions: [
+        const CastButton(),
+        IconButton(
+          icon: const AppIcon(HugeIcons.strokeRoundedSettings02),
+          tooltip: 'Settings',
+          onPressed: () => _open(
+            SettingsScreen(
+              themeService: widget.themeService,
+              presenterConfig: widget.presenterConfig,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  double get _bottomSpace => 16 + MediaQuery.paddingOf(context).bottom;
+
+  Widget _buildColumn({Widget? liveCard}) {
+    final server = widget.serverService;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: TextField(
+            controller: _searchController,
+            focusNode: _searchFocus,
+            onChanged: _onQueryChanged,
+            autocorrect: false,
+            textInputAction: TextInputAction.search,
+            decoration: searchInputDecoration(
+              hintText: 'Song, verse or first line',
+              hasValue: _query.isNotEmpty,
+              onClear: _clearSearch,
+            ),
+          ),
+        ),
+        Expanded(
+          // The verses say which of them is live.
+          child: ListenableBuilder(
+            listenable: server,
+            builder: (context, _) => _query.isNotEmpty
+                ? _buildResults()
+                : ListView(
+                    padding: EdgeInsets.fromLTRB(16, 8, 16, _bottomSpace),
+                    children: [
+                      if (liveCard != null) ...[
+                        liveCard,
+                        const SizedBox(height: 12),
+                      ],
+                      _buildTools(),
+                      if (_recentVerses.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        const _Heading('Recent verses'),
+                        for (final verse in _recentVerses) _buildVerse(verse),
+                      ],
+                    ],
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTools() {
+    final server = widget.serverService;
+    return HomeTools(
+      songCount: _songCount,
+      onSongs: () => _open(const BrowseSongsScreen()),
+      onBible: () => _open(BibleIndexScreen(serverService: server)),
+      onImages: () => _open(PresentImageScreen(serverService: server)),
+      onCanvas: () => _open(CanvasScreen(serverService: server)),
+      onCelebrations: () => _open(CelebrationsScreen(serverService: server)),
+      onBackground: () => _open(BackgroundScreen(serverService: server)),
+    );
+  }
+
+  Widget _buildVerse(FoundVerse found) => VerseTile(
+    reference: _referenceFor(found),
+    text: found.verse.verseText,
+    isLive: _isLive(found),
+    onShow: () => _showVerse(found),
+    onOpen: () => _openVerse(found),
+  );
+
+  Widget _buildResults() {
+    final results = _results;
+    if (results == null) return const SizedBox.shrink();
+    if (results.isEmpty) {
+      return MessageView(
+        icon: HugeIcons.strokeRoundedSearchRemove,
+        title: 'Nothing found for "$_query"',
+        subtitle: _songCount == 0
+            ? 'There are no songs on this device yet. Open Songs to sync them.'
+            : 'Web Search, inside Songs, can look for more.',
+      );
+    }
+
+    final language = _language!;
+    return ListView(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, _bottomSpace),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        if (results.verses.isNotEmpty || results.places.isNotEmpty) ...[
+          const _Heading('Bible'),
+          for (final verse in results.verses) _buildVerse(verse),
+          for (final place in results.places)
+            _ResultTile(
+              icon: HugeIcons.strokeRoundedBookOpenText,
+              title: [
+                place.book.nameIn(language),
+                if (place.chapter case final chapter?) '$chapter',
+              ].join(' '),
+              onTap: () => _openPlace(place),
+            ),
+          const SizedBox(height: 16),
+        ],
+        if (results.songs.isNotEmpty) ...[
+          const _Heading('Songs'),
+          for (final song in results.songs)
+            _ResultTile(
+              icon: HugeIcons.strokeRoundedMusicNote01,
+              title: song.title,
+              onTap: () => _openSong(song),
+            ),
+        ],
+      ],
     );
   }
 }
 
-class _HomeAction {
-  final HugeIconData icon;
-  final String title;
-  final Color color;
-  final WidgetBuilder destinationBuilder;
+class _Heading extends StatelessWidget {
+  final String text;
 
-  const _HomeAction({
-    required this.icon,
-    required this.title,
-    required this.color,
-    required this.destinationBuilder,
-  });
-}
-
-class _GlowOrb extends StatelessWidget {
-  final Color color;
-  final double size;
-
-  const _GlowOrb({required this.color, required this.size});
+  const _Heading(this.text);
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        height: size,
-        width: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+    child: Text(
+      text,
+      style: Theme.of(
+        context,
+      ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+    ),
+  );
+}
+
+class _ResultTile extends StatelessWidget {
+  final HugeIconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  const _ResultTile({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    leading: AppIcon(icon, color: Theme.of(context).colorScheme.primary),
+    title: Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+    ),
+    trailing: const AppIcon(HugeIcons.strokeRoundedArrowRight01, size: 20),
+    onTap: onTap,
+  );
 }

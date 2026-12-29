@@ -11,6 +11,9 @@ import '../models/celebration.dart';
 import 'bible_language_service.dart';
 import 'server_service.dart';
 
+/// A slide as it was presented, in the language it was presented in.
+typedef LiveCelebration = ({CelebrationSlide slide, BibleLanguage language});
+
 /// Celebration slides (birthday, Christmas, ...): the user's edits, which are
 /// remembered per occasion, and what is on the displays right now.
 ///
@@ -50,6 +53,7 @@ class CelebrationService extends ChangeNotifier {
   /// What was last presented, to tell whether the editor has moved on.
   String? _presentedId;
   String? _presentedSlide;
+  LiveCelebration? _live;
 
   /// The slide [present] covered up, put back by [stop].
   PresentedSlide? _covered;
@@ -80,6 +84,9 @@ class CelebrationService extends ChangeNotifier {
       _presentedId != null &&
       _server.currentSlide.type == 'celebration';
 
+  /// The slide on the displays, without any edits made since it was presented.
+  LiveCelebration? get liveSlide => isLive ? _live : null;
+
   bool isOnScreen(CelebrationOccasion occasion) =>
       isLive && _presentedId == occasion.id;
 
@@ -98,6 +105,7 @@ class CelebrationService extends ChangeNotifier {
     final text = slide.textIn(language);
     _presentedId = occasion.id;
     _presentedSlide = _encode(slide);
+    _live = (slide: slide, language: language);
     _server.sendMessage(
       [
         text.heading,
