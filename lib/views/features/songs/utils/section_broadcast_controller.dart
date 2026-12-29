@@ -19,14 +19,16 @@ mixin SectionBroadcastController<T extends StatefulWidget> on State<T> {
   bool get serverActive => serverService?.isRunning ?? false;
 
   void initSectionBroadcastListener() {
-    globalPresenterConfig.addListener(_onPresenterConfigChanged);
+    globalPresenterConfig.addListener(resendSection);
   }
 
   void disposeSectionBroadcastListener() {
-    globalPresenterConfig.removeListener(_onPresenterConfigChanged);
+    globalPresenterConfig.removeListener(resendSection);
   }
 
-  void _onPresenterConfigChanged() {
+  /// Puts the selected section on the displays again, or for the first time if
+  /// it was selected before the presenter started.
+  void resendSection() {
     if (selectedSectionIndex != null && serverActive) {
       serverService!.sendMessage(sections[selectedSectionIndex!], 'song', {});
     }

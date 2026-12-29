@@ -4,29 +4,15 @@ import 'package:provider/provider.dart';
 import '../../../../models/celebration.dart';
 import '../../../../services/celebration_service.dart';
 import '../../../../services/server_service.dart';
+import '../../../widgets/start_presenter.dart';
 
-/// Puts [occasion] on the displays. If that had to switch the presenter on,
-/// says where to open it, since no display can be connected yet.
+/// Puts [occasion] on the displays, starting the presenter if needed.
 Future<void> presentCelebration(
   BuildContext context,
   ServerService serverService,
   CelebrationOccasion occasion,
 ) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final wasRunning = serverService.isRunning;
-  final presented = await context.read<CelebrationService>().present(occasion);
-
-  if (presented && wasRunning) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          presented
-              ? 'Presenter started. Open ${serverService.serverUrl} on the '
-                    'display.'
-              : 'Could not start the presenter.',
-        ),
-      ),
-    );
+  final celebrations = context.read<CelebrationService>();
+  if (!await startPresenter(context, serverService)) return;
+  await celebrations.present(occasion);
 }

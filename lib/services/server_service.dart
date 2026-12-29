@@ -264,8 +264,16 @@ class ServerService extends ChangeNotifier {
     }
   }
 
-  /// Start Server
+  /// Any screen can start the server, so a second call while it is starting
+  /// waits for the first instead of failing on the port that one just took.
   Future<bool> startServer() async {
+    if (_isRunning) return true;
+    return _starting ??= _startServer().whenComplete(() => _starting = null);
+  }
+
+  Future<bool>? _starting;
+
+  Future<bool> _startServer() async {
     try {
       _deviceIps = _rankIps(await _getAllLocalIps());
       _deviceIp = _deviceIps.isNotEmpty ? _deviceIps.first.$2 : 'Unknown';

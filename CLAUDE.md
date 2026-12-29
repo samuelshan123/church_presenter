@@ -20,7 +20,7 @@ fvm flutter test test/some_test.dart --plain-name "test name"   # run a single t
 fvm flutter build apk / ios / macos / web   # platform builds
 ```
 
-There is no CI for the app, and `test/` covers only the home screen, Bible references, celebrations, background presets, the Songs side bar and search, Tanglish spellings and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
+There is no CI for the app, and `test/` covers only the home screen, starting the presenter from other screens, Bible references, celebrations, background presets, the Songs side bar and search, Tanglish spellings and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
 
 ## Architecture
 
@@ -38,6 +38,7 @@ There is no CI for the app, and `test/` covers only the home screen, Bible refer
 - `assets/presenter/web/index.html` is the reference display client: a static HTML/JS page served at `/` by the same shelf server and also usable standalone in any browser pointed at the controller's LAN IP. When changing the WebSocket message contract, update both `ServerService` (producer) and `index.html` (consumer) together — plus `lib/views/features/presenter/screens/presenter_screen.dart` and `present_image_screen.dart`, the in-app Flutter equivalents of the same renderer.
 - The display page must work on a network without internet: its scripts, scenes and slide font (Baloo Thambi 2, OFL, also the app's preview font) sit beside `index.html` and are served by `ServerService`. A new file there needs a route and a `pubspec.yaml` entry. Only `?mode=cast` loads anything from outside (the Cast SDK).
 - The server binds `anyIPv4`, so it is reachable on every interface — but most of those addresses are useless to the congregation's display. `_ipScore`/`_rankIps` rank interfaces so a real LAN adapter on a private range sorts first, and VPN tunnels, Tailscale's CGNAT range, VM bridges, AirDrop, and cellular sort last. Nothing is dropped; the UI surfaces the top pick and hides the rest. Fixing "the URL doesn't work" bugs usually means adjusting these prefix lists, not the server itself.
+- Every screen that presents can also start the server, always through `startPresenter()` (`lib/views/widgets/start_presenter.dart`), which says where to open the display. Songs and the Bible have a Start button in `BroadcastControlBar`, because a tap there may only be reading; Images, Canvas, Celebrations and Show on the home screen start it by themselves.
 - `WakelockPlus` is enabled while the server runs so the controlling device's screen doesn't sleep mid-service.
 
 ### Other display outputs (all reuse `index.html`)

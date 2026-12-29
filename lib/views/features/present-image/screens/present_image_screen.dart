@@ -8,6 +8,7 @@ import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
 import '../../../widgets/confirm_sheet.dart';
 import '../../../widgets/message_view.dart';
+import '../../../widgets/start_presenter.dart';
 
 class PresentImageScreen extends StatelessWidget {
   final ServerService serverService;
@@ -34,14 +35,18 @@ class PresentImageScreen extends StatelessWidget {
     }
   }
 
-  void _presentImage(BuildContext context, String imagePath) {
+  Future<void> _presentImage(BuildContext context, String imagePath) async {
     final imageService = context.read<ImageService>();
+    final messenger = ScaffoldMessenger.of(context);
+    final wasRunning = serverService.isRunning;
+    if (!await startPresenter(context, serverService)) return;
     imageService.setCurrentImage(imagePath);
     serverService.sendMessage('', 'image', {'imagePath': imagePath});
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Presenting image')));
+    // Otherwise the address is being shown, which is needed first.
+    if (wasRunning) {
+      messenger.showSnackBar(const SnackBar(content: Text('Presenting image')));
+    }
   }
 
   /// Re-sends the image being presented so displays pick up a changed display

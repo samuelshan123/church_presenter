@@ -202,8 +202,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// screen, so the buttons don't move while they are being tapped.
   Future<void> _showVerse(FoundVerse found) async {
     _searchFocus.unfocus();
-    if (!await startPresenter(context, widget.serverService)) return;
-    widget.serverService.sendMessage(found.verse.verseText, 'bible', {
+    final server = widget.serverService;
+    // The bar along the bottom has the address.
+    if (!await startPresenter(context, server, tellAddress: false)) return;
+    server.sendMessage(found.verse.verseText, 'bible', {
       'book': _referenceFor(found),
     });
     await _quickSearch.remember(found);

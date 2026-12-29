@@ -12,6 +12,7 @@ import '../widgets/canvas_painters.dart';
 import '../widgets/canvas_toolbar.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
+import '../../../widgets/start_presenter.dart';
 
 /// Which part of a selected image the current drag is manipulating.
 enum _DragMode {
@@ -99,10 +100,11 @@ class _CanvasScreenState extends State<CanvasScreen> {
     _pendingStream = false;
   }
 
-  void _toggleLive() {
+  Future<void> _toggleLive() async {
     if (!widget.serverService.isRunning) {
-      _showSnack('Start the server first to present the canvas.');
-      return;
+      if (!await startPresenter(context, widget.serverService)) return;
+      // A second tap while it was starting must not take it off again.
+      if (!mounted || _isLive) return;
     }
     setState(() => _isLive = !_isLive);
     if (_isLive) {
@@ -111,13 +113,6 @@ class _CanvasScreenState extends State<CanvasScreen> {
       _stopStreaming();
       widget.serverService.sendOverlay(null);
     }
-  }
-
-  void _showSnack(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   // -------------------------------------------------------------- gestures

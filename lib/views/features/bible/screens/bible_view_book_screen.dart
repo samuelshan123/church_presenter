@@ -53,6 +53,9 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
   List<BibleBook> _allBooks = [];
   BibleBook? _currentBook;
   int? _selectedVerseIndex;
+
+  /// False for verse 1 when a chapter opens on it and nobody asked for it.
+  bool _isVerseChosen = false;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -78,6 +81,12 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
     widget.serverService!.sendMessage(verse.verseText, 'bible', {
       'book': _referenceFor(verse),
     });
+  }
+
+  void _onPresenterStarted() {
+    if (_selectedVerseIndex case final index? when _isVerseChosen) {
+      _broadcastVerse(_verses[index]);
+    }
   }
 
   void _onConfigChanged() {
@@ -162,6 +171,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
         _verseKeys = List.generate(verses.length, (_) => GlobalKey());
         _isLoading = false;
         _selectedVerseIndex = targetIndex;
+        _isVerseChosen = jumpToVerseNumber != null;
       });
 
       if (rebroadcast && targetIndex != null) {
@@ -221,6 +231,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
   void _selectVerse(int index) {
     setState(() {
       _selectedVerseIndex = index;
+      _isVerseChosen = true;
     });
 
     final verse = _verses[index];
@@ -605,8 +616,10 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
                     ],
                   ),
                 ),
-                if (_isBroadcasting)
+                if (widget.serverService case final server?)
                   BroadcastControlBar(
+                    serverService: server,
+                    onStarted: _onPresenterStarted,
                     hint: 'Tap any verse to broadcast to connected devices',
                     onPrevious: _previousVerse,
                     onNext: _nextVerse,

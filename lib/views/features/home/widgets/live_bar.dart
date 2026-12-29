@@ -53,7 +53,8 @@ class _LiveBarState extends State<LiveBar> {
     }
   }
 
-  Future<void> _start() => startPresenter(context, widget.serverService);
+  Future<void> _start() =>
+      startPresenter(context, widget.serverService, tellAddress: false);
 
   Future<void> _clear() async =>
       widget.serverService.sendMessage('', 'text', null);

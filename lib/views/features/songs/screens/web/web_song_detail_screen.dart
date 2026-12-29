@@ -183,8 +183,10 @@ class _WebSongDetailScreenState extends State<WebSongDetailScreen>
       ),
       body: Column(
         children: [
-          if (serverActive)
+          if (serverService case final server?)
             BroadcastControlBar(
+              serverService: server,
+              onStarted: resendSection,
               hint: 'Tap any section below to broadcast to connected devices',
               onPrevious: previousSection,
               onNext: nextSection,
