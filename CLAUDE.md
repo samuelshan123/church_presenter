@@ -20,7 +20,7 @@ fvm flutter test test/some_test.dart --plain-name "test name"   # run a single t
 fvm flutter build apk / ios / macos / web   # platform builds
 ```
 
-There is no CI for the app, and `test/` covers only the home screen, starting the presenter from other screens, Bible references, celebrations, background presets, the Songs side bar and search, Tanglish spellings and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
+There is no CI for the app, and `test/` covers only the home screen, starting the presenter from other screens, Bible references and files, celebrations, background presets, the Songs side bar and search, Tanglish spellings and the shared bottom sheets — verify other changes by running the app rather than relying on `flutter test`.
 
 ## Architecture
 
@@ -117,7 +117,9 @@ Song content is free-form text split into slides by `parseSongSections()` (`lib/
 
 ### Bible content
 
-Each Bible book is a separate bundled asset (`assets/bible/<language>/<BookName>.json`), and each language folder is one entry in `pubspec.yaml`'s `flutter.assets`. `assets/bible/Books.json` lists the books with both names and is shared. `BibleService` lazily loads and caches per-book JSON on first access rather than loading the whole Bible at startup — when adding new translations/books, follow the same per-book-file convention and remember to register a new folder in `pubspec.yaml`.
+Each Bible book is a separate bundled asset (`assets/bible/<language>/<BookName>.json`), and each language folder is one entry in `pubspec.yaml`'s `flutter.assets`. `assets/bible/Books.json` lists the books with both names and is shared. `BibleService` lazily unpacks and caches one book on first access rather than loading the whole Bible at startup — when adding new translations/books, follow the same per-book-file convention and remember to register a new folder in `pubspec.yaml`.
+
+The books are readable JSON in the project but gzip in the app: `pubspec.yaml` lists `tool/pack_asset` as their asset transformer, which Flutter runs on each file while it builds. There is nothing to run by hand after changing a book. It adds about 10 seconds to a build, only when an asset has changed. A new language folder needs the same `transformers` entry, as `BibleService` expects gzip.
 
 There are two translations: Tamil (`assets/bible/ta/<BookName>.json`) and English KJV (`assets/bible/en/<BookName>.json`). Both use the same layout and *identical* chapter/verse numbering (checked when the KJV files were generated), so `BibleService.getVerses(..., language:)` only swaps the asset path, and chapter counts always come from the Tamil file. `BibleLanguageService` (`globalBibleLanguage`) holds the quick-switch choice in SharedPreferences; Bible screens listen to it, and switching re-sends a live verse so the projector changes language too.
 

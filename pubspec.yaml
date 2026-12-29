@@ -45,6 +45,8 @@ dependency_overrides:
   permission_handler: ^12.0.1
 
 dev_dependencies:
+  pack_asset:
+    path: tool/pack_asset
   flutter_test:
     sdk: flutter
   integration_test:
@@ -52,6 +54,9 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   flutter_launcher_icons: ^0.14.3
 
+# Don't run flutter_native_splash:create without need: it writes the logo as 26
+# PNGs again, 14 MB of them on Android, in place of the one JPEG on each platform
+# (launch_logo.jpg, LaunchImage@3x.jpg).
 flutter_native_splash:
   color: "#ffffff"
   color_dark: "#332F45"
@@ -85,6 +90,12 @@ flutter:
   - assets/presenter/web/fonts/OFL.txt
   - assets/presenter/web/scenes/
   - assets/bible/Books.json
-  # One file per book, with the same layout in each language.
-  - assets/bible/ta/
-  - assets/bible/en/
+  # One file per book, with the same layout in each language. Compressed while
+  # the app is built: iOS and macOS install assets as they are, and these take
+  # 20 MB instead of 3.
+  - path: assets/bible/ta/
+    transformers:
+    - package: pack_asset
+  - path: assets/bible/en/
+    transformers:
+    - package: pack_asset

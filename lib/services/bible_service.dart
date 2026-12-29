@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/services.dart';
 import '../db/models/bible_book.dart';
 import '../db/models/bible_verse.dart';
@@ -20,12 +21,17 @@ class BibleService {
   }
 
   // Each translation is its own folder of per-book files with an identical
-  // layout, so only the asset path differs.
+  // layout, so only the asset path differs. The app has them compressed, see
+  // tool/pack_asset.
   static String _assetPath(String bookName, BibleLanguage language) =>
       switch (language) {
         BibleLanguage.tamil => 'assets/bible/ta/$bookName.json',
         BibleLanguage.english => 'assets/bible/en/$bookName.json',
       };
+
+  static final Converter<List<int>, Object?> _unpack = gzip.decoder
+      .fuse(utf8.decoder)
+      .fuse(json.decoder);
 
   // Load book data from JSON file
   Future<Map<String, dynamic>> _loadBookData(
@@ -38,10 +44,10 @@ class BibleService {
     }
 
     try {
-      final jsonString = await rootBundle.loadString(
-        _assetPath(bookName, language),
-      );
-      final bookData = json.decode(jsonString) as Map<String, dynamic>;
+      final packed = await rootBundle.load(_assetPath(bookName, language));
+      final bookData =
+          _unpack.convert(Uint8List.sublistView(packed))
+              as Map<String, dynamic>;
       _booksCache[cacheKey] = bookData;
       return bookData;
     } catch (e) {

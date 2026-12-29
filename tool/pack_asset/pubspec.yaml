@@ -1,0 +1,6 @@
+name: pack_asset
+description: Compresses an asset while the app is being built.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
