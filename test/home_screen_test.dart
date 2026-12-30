@@ -5,6 +5,7 @@ import 'package:church_presenter/services/bible_language_service.dart';
 import 'package:church_presenter/services/cast_service.dart';
 import 'package:church_presenter/services/celebration_service.dart';
 import 'package:church_presenter/services/external_display_service.dart';
+import 'package:church_presenter/services/local_name_service.dart';
 import 'package:church_presenter/services/theme_service.dart';
 import 'package:church_presenter/views/features/bible/screens/bible_view_book_screen.dart';
 import 'package:church_presenter/views/features/celebrations/widgets/celebration_slide_view.dart';
@@ -26,6 +27,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_database.dart';
+import 'support/fake_publisher.dart';
 import 'support/fake_server.dart';
 
 /// Any overflow fails a widget test, so opening the screen checks that it fits.
@@ -95,6 +97,13 @@ void main() {
           ),
           ChangeNotifierProvider(
             create: (_) => ExternalDisplayService(serverService: server),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => LocalNameService(
+              serverService: server,
+              publisher: FakePublisher(),
+              findAddresses: () async => const [],
+            ),
           ),
         ],
         child: MaterialApp(

@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../services/cast_service.dart';
 import '../../../../services/external_display_service.dart';
+import '../../../../services/local_name_service.dart';
 import '../../../widgets/cast_button.dart';
 import '../../../../services/server_service.dart';
+import '../widgets/display_name_sheet.dart';
 import 'test_page.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../widgets/app_icon.dart';
@@ -71,17 +73,32 @@ class _PresenterScreenState extends State<PresenterScreen> {
     ).showSnackBar(SnackBar(content: Text('📋 Copied: $url')));
   }
 
-  /// The primary URL plus, behind an expander, any other addresses this device
-  /// is listening on. Addresses arrive ranked best-first from ServerService.
+  /// The name that stays the same, the primary URL for displays that can't open
+  /// a name, and, behind an expander, any other addresses this device is
+  /// listening on. Addresses arrive ranked best-first from ServerService.
   List<Widget> _buildUrlSection() {
     final urls = widget.serverService.serverUrlsWithLabels;
     if (urls.isEmpty) return const [];
 
     final primary = urls.first;
     final others = urls.skip(1).toList();
+    final nameUrl = context.watch<LocalNameService>().url;
 
     return [
-      _buildUrlTile(primary, isPrimary: true),
+      if (nameUrl != null) ...[
+        _buildUrlTile(
+          'Try this first',
+          nameUrl,
+          onEdit: () => changeDisplayName(context),
+        ),
+        _buildUrlTile('If that does not open', primary.url),
+      ] else
+        _buildUrlTile(
+          primary.isRecommended
+              ? '${primary.label} · Recommended'
+              : primary.label,
+          primary.url,
+        ),
       if (others.isNotEmpty) ...[
         const SizedBox(height: 4),
         InkWell(
@@ -93,11 +110,13 @@ class _PresenterScreenState extends State<PresenterScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  _showAllUrls
-                      ? 'Hide other addresses'
-                      : 'Other addresses (${others.length})',
-                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                Flexible(
+                  child: Text(
+                    _showAllUrls
+                        ? 'Hide other addresses'
+                        : 'Other addresses (${others.length})',
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
                 ),
                 AppIcon(
                   _showAllUrls
@@ -110,60 +129,64 @@ class _PresenterScreenState extends State<PresenterScreen> {
             ),
           ),
         ),
-        if (_showAllUrls) ...others.map((i) => _buildUrlTile(i)),
+        if (_showAllUrls) ...others.map((i) => _buildUrlTile(i.label, i.url)),
       ],
     ];
   }
 
-  Widget _buildUrlTile(
-    ({String label, String url, bool isRecommended}) info, {
-    bool isPrimary = false,
-  }) {
+  /// The address has the full width to itself, below the buttons: it gets
+  /// typed into the display device by hand, so on a small phone or with a long
+  /// name it takes another line rather than shrinking.
+  Widget _buildUrlTile(String label, String url, {VoidCallback? onEdit}) {
+    Widget button(String tooltip, HugeIconData icon, VoidCallback onPressed) =>
+        IconButton(
+          onPressed: onPressed,
+          tooltip: tooltip,
+          visualDensity: VisualDensity.compact,
+          icon: AppIcon(icon, size: 20, color: Colors.white),
+        );
+
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        padding: const EdgeInsets.only(left: 12, bottom: 10),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.25),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isPrimary && info.isRecommended
-                        ? '${info.label} · Recommended'
-                        : info.label,
-                    style: const TextStyle(fontSize: 10, color: Colors.white),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: const TextStyle(fontSize: 11, color: Colors.white),
                   ),
-                  // Shrinks rather than truncating: this gets typed into the
-                  // display device by hand, so the port must stay visible.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      info.url,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                ),
+                if (onEdit != null)
+                  button(
+                    'Change the name',
+                    HugeIcons.strokeRoundedPencilEdit02,
+                    onEdit,
                   ),
-                ],
-              ),
+                button(
+                  'Copy URL',
+                  HugeIcons.strokeRoundedCopy01,
+                  () => _copyUrl(url),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            IconButton(
-              onPressed: () => _copyUrl(info.url),
-              tooltip: 'Copy URL',
-              visualDensity: VisualDensity.compact,
-              icon: AppIcon(
-                HugeIcons.strokeRoundedCopy01,
-                size: 20,
-                color: Colors.white,
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Text(
+                url,
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],

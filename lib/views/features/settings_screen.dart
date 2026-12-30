@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../services/local_name_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/presenter_config_service.dart';
 import '../widgets/presenter_settings_panel.dart';
+import 'presenter/widgets/display_name_sheet.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../widgets/app_icon.dart';
 
@@ -22,6 +25,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
+    final localName = context.watch<LocalNameService>();
     return Scaffold(
       appBar: AppBar(title: const Text('Settings'), elevation: 0),
       body: ListView(
@@ -109,6 +113,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: const Text('Customize presentation display'),
                 ),
                 const Divider(),
+                ListTile(
+                  title: const Text('Display address'),
+                  subtitle: Text(
+                    localName.url ?? localName.addressOf(localName.name),
+                  ),
+                  trailing: const AppIcon(HugeIcons.strokeRoundedPencilEdit02),
+                  onTap: () => changeDisplayName(context),
+                ),
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: PresenterSettingsPanel(

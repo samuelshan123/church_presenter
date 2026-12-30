@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -436,14 +436,24 @@ class ServerService extends ChangeNotifier {
     'utun', 'tun', 'tap', 'ppp', 'ipsec', // VPN tunnels
     'bridge', 'vboxnet', 'vmnet', 'docker', 'veth', // VMs / containers
     'awdl', 'llw', // AirDrop / AWDL
-    'ap', 'anpi', // hotspot / Apple internal
+    'ap', 'anpi', // Apple internal
   ];
+
+  /// The hotspot this phone is running. Displays join it, so its address is
+  /// the one to open, though its adapter is named like a virtual one: "ap0" on
+  /// Android and "bridge100" on an iPhone, which always has this address.
+  @visibleForTesting
+  static bool isOwnHotspot(String name, String addr, {bool? isAndroid}) =>
+      addr == '172.20.10.1' ||
+      ((isAndroid ?? Platform.isAndroid) &&
+          RegExp(r'^(ap|swlan|softap)').hasMatch(name.toLowerCase()));
 
   /// Score an interface+address pair — lower sorts first. The top-ranked
   /// address is the one most likely reachable by every device on the network.
   int _ipScore((String, String) entry) {
     final name = entry.$1.toLowerCase();
     final addr = entry.$2;
+    if (isOwnHotspot(name, addr)) return 0;
 
     // Tailscale and other CGNAT-range addresses look like ordinary IPs but are
     // only reachable from inside the same tunnel — rank them with the virtuals.

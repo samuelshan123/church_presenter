@@ -12,6 +12,7 @@ import 'services/cast_service.dart';
 import 'services/celebration_service.dart';
 import 'services/external_display_service.dart';
 import 'services/image_service.dart';
+import 'services/local_name_service.dart';
 import 'views/features/home_screen.dart';
 
 // Global service instances that persist throughout the app lifecycle
@@ -30,6 +31,9 @@ final CelebrationService globalCelebrationService = CelebrationService(
   languageService: globalBibleLanguage,
 );
 final ExternalDisplayService globalExternalDisplay = ExternalDisplayService(
+  serverService: globalServerService,
+);
+final LocalNameService globalLocalName = LocalNameService(
   serverService: globalServerService,
 );
 final CastService globalCastService = CastService(
@@ -193,6 +197,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ChangeNotifierProvider.value(value: globalCelebrationService),
         ChangeNotifierProvider.value(value: globalExternalDisplay),
         ChangeNotifierProvider.value(value: globalCastService),
+        ChangeNotifierProvider.value(value: globalLocalName),
       ],
       child: MaterialApp(
         title: 'Church Presenter',
