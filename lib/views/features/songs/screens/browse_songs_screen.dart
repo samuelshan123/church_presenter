@@ -284,7 +284,7 @@ class _LetterTile extends StatelessWidget {
 // SongsByLetterScreen — lightweight title-only list
 // ---------------------------------------------------------------------------
 
-const String _kSearchAllHint = 'Tamil, Tanglish or a line of the song';
+const String _kSearchAllHint = 'Search songs in Tamil or Tanglish';
 
 /// Shows all synced songs whose title starts with [letter], or searches every
 /// synced song if it is empty.
