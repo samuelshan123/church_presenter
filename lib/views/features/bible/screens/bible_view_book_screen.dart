@@ -56,6 +56,9 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
 
   /// False for verse 1 when a chapter opens on it and nobody asked for it.
   bool _isVerseChosen = false;
+
+  /// Counts the chapter loads, so that only the latest one is shown.
+  int _loadCount = 0;
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -133,11 +136,16 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
     }
   }
 
+  /// Another book can be picked while this one is still loading. The one before
+  /// is then dropped, or its verses would end up under the new book's name.
   Future<void> _loadChapterData({
     int? jumpToVerseNumber,
     bool selectFirstVerse = true,
     bool rebroadcast = false,
   }) async {
+    final load = ++_loadCount;
+    bool isOutdated() => !mounted || load != _loadCount;
+
     try {
       setState(() {
         _isLoading = true;
@@ -153,6 +161,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
         _currentChapter,
         language: _language,
       );
+      if (isOutdated()) return;
 
       // Default to verse 1 (index 0), or jump to a specific verse
       int? targetIndex;
@@ -185,6 +194,7 @@ class _BibleViewBookScreenState extends State<BibleViewBookScreen> {
         });
       }
     } catch (e) {
+      if (isOutdated()) return;
       setState(() {
         _error = 'Failed to load chapter: $e';
         _isLoading = false;
