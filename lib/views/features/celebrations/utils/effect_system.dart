@@ -22,6 +22,19 @@ class EffectSystem {
     SlideEffect.sparkles: 34,
   };
 
+  static const Map<SlideEffect, int> _perBurst = {
+    SlideEffect.confetti: 200,
+    SlideEffect.balloons: 20,
+    SlideEffect.fireworks: 7,
+    SlideEffect.sparkles: 60,
+  };
+
+  /// Sparks from one rocket.
+  static const int _sparks = 46;
+
+  /// Tapping an effect over and over would pile up thousands of pieces.
+  static const int _maxBursts = 3;
+
   final math.Random _random;
   SlideEffect _effect = SlideEffect.none;
   int _amount = 50;
@@ -40,6 +53,9 @@ class EffectSystem {
       _shots.isNotEmpty ||
       _effect != SlideEffect.none ||
       _layout.glows.isNotEmpty;
+
+  @visibleForTesting
+  int get burstPieceCount => _shots.length;
 
   void configure(CelebrationSlide slide) {
     if (slide.effect != _effect) _ambient = [];
@@ -85,11 +101,31 @@ class EffectSystem {
     _shots = next;
   }
 
+  /// How many pieces a burst may add: fewer than usual, or none, while the
+  /// bursts before it are still on screen. A rocket counts as all its sparks.
+  int _burstSize(SlideEffect effect) {
+    final usual = _perBurst[effect] ?? 0;
+    final weight = effect == SlideEffect.fireworks ? _sparks : 1;
+    var room = usual * weight * _maxBursts;
+    for (final piece in _shots) {
+      room -= switch ((effect, piece.kind)) {
+        (SlideEffect.fireworks, _Kind.rocket) => _sparks,
+        (SlideEffect.fireworks, _Kind.spark) ||
+        (SlideEffect.confetti, _Kind.confetti) ||
+        (SlideEffect.balloons, _Kind.balloon) ||
+        (SlideEffect.sparkles, _Kind.sparkle) => 1,
+        _ => 0,
+      };
+    }
+    return (room ~/ weight).clamp(0, usual);
+  }
+
   /// Fires [effect] once, on top of the slide's own effect.
   void fire(SlideEffect effect) {
+    final count = _burstSize(effect);
     switch (effect) {
       case SlideEffect.confetti:
-        for (var i = 0; i < 200; i++) {
+        for (var i = 0; i < count; i++) {
           final fromLeft = i.isEven;
           final angle = _between(0.85, 1.4);
           final speed = _between(560, 1250);
@@ -103,7 +139,7 @@ class EffectSystem {
           );
         }
       case SlideEffect.balloons:
-        for (var i = 0; i < 20; i++) {
+        for (var i = 0; i < count; i++) {
           _shots.add(
             _makePiece(effect)
               ..y = _between(770, 1050)
@@ -111,11 +147,11 @@ class EffectSystem {
           );
         }
       case SlideEffect.fireworks:
-        for (var i = 0; i < 7; i++) {
+        for (var i = 0; i < count; i++) {
           _shots.add(_makeRocket(delay: i * 0.28));
         }
       case SlideEffect.sparkles:
-        for (var i = 0; i < 60; i++) {
+        for (var i = 0; i < count; i++) {
           _shots.add(_makePiece(effect)..age = -_between(0, 0.8));
         }
       case SlideEffect.snow || SlideEffect.petals || SlideEffect.none:
@@ -209,10 +245,10 @@ class EffectSystem {
     ..top = _between(90, 320);
 
   List<_Piece> _explode(_Piece rocket) => [
-    for (var i = 0; i < 46; i++)
+    for (var i = 0; i < _sparks; i++)
       () {
         final inner = i % 3 == 0;
-        final angle = i / 46 * 2 * math.pi;
+        final angle = i / _sparks * 2 * math.pi;
         final speed = inner ? _between(70, 150) : _between(190, 260);
         return _Piece(_Kind.spark, inner ? Colors.white : rocket.color)
           ..x = rocket.x

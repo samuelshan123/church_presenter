@@ -20,6 +20,11 @@
   const TAU = Math.PI * 2;
 
   const PER_SLIDE = { confetti: 110, petals: 56, balloons: 13, snow: 130, sparkles: 34 };
+  const PER_BURST = { confetti: 200, balloons: 20, fireworks: 7, sparkles: 60 };
+  const SPARKS = 46;         /* from one rocket */
+  /* Tapping an effect over and over, or while this page is in the background
+     and draws nothing, would pile up thousands of pieces and hang the browser. */
+  const MAX_BURSTS = 3;
   const DEFAULT_PALETTE = ['#ffd84d', '#2ec4b6', '#ff6f91', '#ffffff', '#5b8cff'];
 
   const canvas = document.getElementById('effects-canvas');
@@ -101,9 +106,9 @@
 
   function explode(rocket) {
     const sparks = [];
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < SPARKS; i++) {
       const inner = i % 3 === 0;
-      const angle = i / 46 * TAU;
+      const angle = i / SPARKS * TAU;
       const speed = inner ? random(70, 150) : random(190, 260);
       sparks.push({
         kind: 'spark', x: rocket.x, y: rocket.y,
@@ -437,11 +442,25 @@
     run();
   }
 
+  /* How many pieces a burst may add: fewer than usual, or none, while the
+     bursts before it are still on screen. A rocket counts as all its sparks. */
+  function burstSize(kind) {
+    const usual = PER_BURST[kind] || 0;
+    const weight = kind === 'fireworks' ? SPARKS : 1;
+    let room = usual * weight * MAX_BURSTS;
+    shots.forEach(function (p) {
+      if (p.kind === kind || (kind === 'fireworks' && p.kind === 'spark')) room--;
+      else if (kind === 'fireworks' && p.kind === 'rocket') room -= SPARKS;
+    });
+    return Math.max(0, Math.min(usual, Math.floor(room / weight)));
+  }
+
   /* Fires one effect over whatever is on screen. */
   function fire(kind) {
+    const count = burstSize(kind);
     let i;
     if (kind === 'confetti') {
-      for (i = 0; i < 200; i++) {
+      for (i = 0; i < count; i++) {
         const fromLeft = i % 2 === 0;
         const angle = random(0.85, 1.4);
         const speed = random(560, 1250);
@@ -454,16 +473,16 @@
         shots.push(piece);
       }
     } else if (kind === 'balloons') {
-      for (i = 0; i < 20; i++) {
+      for (i = 0; i < count; i++) {
         const balloon = makePiece('balloons');
         balloon.y = random(770, 1050);
         balloon.vy = random(170, 270);
         shots.push(balloon);
       }
     } else if (kind === 'fireworks') {
-      for (i = 0; i < 7; i++) shots.push(makeRocket(i * 0.28));
+      for (i = 0; i < count; i++) shots.push(makeRocket(i * 0.28));
     } else if (kind === 'sparkles') {
-      for (i = 0; i < 60; i++) {
+      for (i = 0; i < count; i++) {
         const sparkle = makePiece('sparkles');
         sparkle.age = -random(0, 0.8);
         shots.push(sparkle);

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:church_presenter/models/background_preset.dart';
 import 'package:church_presenter/models/bible_language.dart';
@@ -7,6 +8,7 @@ import 'package:church_presenter/models/celebration.dart';
 import 'package:church_presenter/services/background_service.dart';
 import 'package:church_presenter/services/bible_language_service.dart';
 import 'package:church_presenter/services/celebration_service.dart';
+import 'package:church_presenter/views/features/celebrations/utils/effect_system.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -349,6 +351,47 @@ void main() {
       expect(sent.last['burst']['kind'], 'confetti');
       expect(sent.last['content'], 'A verse');
       expect(server.currentPayload['burst'], isNull);
+    });
+  });
+
+  group('tapping an effect over and over', () {
+    // Three bursts' worth. One rocket becomes 46 sparks.
+    for (final (effect, most) in [
+      (SlideEffect.confetti, 600),
+      (SlideEffect.balloons, 60),
+      (SlideEffect.fireworks, 21 * 46),
+      (SlideEffect.sparkles, 180),
+    ]) {
+      test('does not pile up ${effect.name}', () {
+        final effects = EffectSystem(seed: 1);
+        var peak = 0;
+        for (var tap = 0; tap < 50; tap++) {
+          effects.fire(effect);
+          for (var frame = 0; frame < 6; frame++) {
+            peak = math.max(peak, effects.burstPieceCount);
+            effects.step(1 / 60);
+          }
+        }
+        expect(peak, inInclusiveRange(1, most));
+
+        // They all leave, and then there is room for a whole burst again.
+        for (var frame = 0; frame < 60 * 20; frame++) {
+          effects.step(1 / 60);
+        }
+        expect(effects.burstPieceCount, 0);
+        effects.fire(effect);
+        final usual = effect == SlideEffect.fireworks ? 7 : most ~/ 3;
+        expect(effects.burstPieceCount, usual);
+      });
+    }
+
+    test('leaves room for another effect', () {
+      final effects = EffectSystem(seed: 1);
+      for (var tap = 0; tap < 10; tap++) {
+        effects.fire(SlideEffect.confetti);
+      }
+      effects.fire(SlideEffect.balloons);
+      expect(effects.burstPieceCount, 620);
     });
   });
 }
